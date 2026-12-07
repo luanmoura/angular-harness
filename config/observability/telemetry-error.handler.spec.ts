@@ -17,6 +17,25 @@ describe('TelemetryErrorHandler PII scrubber', () => {
     expect(clean).toContain('page=2');
   });
 
+  it.each([
+    '/callback?code=SEGREDO&state=1',
+    '/callback#access_token=SEGREDO&token_type=x',
+    '/callback#id_token=SEGREDO',
+    '/x?a=1&refresh_token=SEGREDO',
+    '/x?client_secret=SEGREDO',
+    '/x?senha=SEGREDO',
+    '/x?session_id=SEGREDO',
+    '/x?api_key=SEGREDO#topo',
+    '/x?apiKey=SEGREDO',
+    '/reset;token=SEGREDO',
+  ])('remove a credencial da URL: %s', (url) => {
+    expect(scrubPii(url)).toBe(url.replace('SEGREDO', '[REDACTED]'));
+  });
+
+  it.each(['/x?page=2&sort=code', '/x?zipcode=01310', '/x?keyword=nota', '/x?author=ana'])('preserva o parâmetro comum: %s', (url) => {
+    expect(scrubPii(url)).toBe(url);
+  });
+
   it('normaliza IDs numéricos e UUIDs de rota para evitar alta cardinalidade e vazamento', () => {
     expect(normalizeRoute('/orders/98421/items/550e8400-e29b-41d4-a716-446655440000')).toBe(
       '/orders/:id/items/:uuid',

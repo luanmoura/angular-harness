@@ -6,7 +6,8 @@ import { join } from 'node:path';
 import { InfraError, projectPermissions, runClaude } from '../../evals/lib/claude.mjs';
 import { difference, passAll, wilson } from '../../evals/lib/stats.mjs';
 import { changedFiles, loadTasks, stripHarness } from '../../evals/lib/tasks.mjs';
-import { runNode, tempProject } from '../../tests/helpers.mjs';
+import { kitVersion } from '../lib/workspace.mjs';
+import { runNode, tempProject, writeFiles } from '../../tests/helpers.mjs';
 
 const RUBRIC = 'evals/rubrics/pr-explains-why.json';
 
@@ -153,6 +154,9 @@ test('compare.mjs só afirma ganho quando o intervalo exclui zero', (t) => {
   assert.match(run(result('control', 5), result('harness', 0)).stdout, /piora/);
   assert.equal(run(result('harness', 3), result('harness', 4)).status, 1, 'os dois arquivos são do mesmo braço');
   assert.equal(run(result('control', 3), result('harness', 4, { model: 'outro' })).status, 1, 'modelos diferentes');
+  const anonymous = run(result('control', 3, { model: null }), result('harness', 4, { model: null }));
+  assert.equal(anonymous.status, 1, 'sem o modelo registrado não dá para saber se foi o mesmo');
+  assert.match(anonymous.stderr, /model/);
   const infra = result('harness', 4);
   infra.results[0].infra = 1;
   assert.equal(run(result('control', 3), infra).status, 1, 'falha de infraestrutura');
@@ -160,4 +164,28 @@ test('compare.mjs só afirma ganho quando o intervalo exclui zero', (t) => {
 
 test('run.mjs recusa braço desconhecido', () => {
   assert.equal(runNode('evals/run.mjs', ['--arm', 'outro']).status, 1);
+});
+
+test('medir de verdade exige --model: o modelo padrão muda sem aviso', () => {
+  const run = runNode('evals/run.mjs', ['--yes'], { env: { ...process.env, HARNESS_CLAUDE: '["nao-existe"]' } });
+  assert.equal(run.status, 1);
+  assert.match(run.stderr, /--model/);
+});
+
+test('a versão registrada muda com o conteúdo do kit, não com o que é local', (t) => {
+  const dir = tempProject(t, { 'kit/VERSION': '1.2.3\n', 'AGENTS.md': 'a\nb\n', '.claude/settings.json': '{}' });
+  const before = kitVersion(dir);
+  assert.match(before, /^1\.2\.3\+[0-9a-f]{12}$/);
+  writeFiles(dir, {
+    'AGENTS.md': 'a\r\nb\r\n',
+    '.claude/settings.local.json': '{}',
+    '.claude/plans/x.md': 'x',
+    'evals/results/x.json': '{}',
+    'evals/summaries/x.json': '{}',
+    'node_modules/x/a.js': 'x',
+    '.git/HEAD': 'x',
+  });
+  assert.equal(kitVersion(dir), before);
+  writeFiles(dir, { '.claude/rules/nova.md': 'x' });
+  assert.notEqual(kitVersion(dir), before);
 });

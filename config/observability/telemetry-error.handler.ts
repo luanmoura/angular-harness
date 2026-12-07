@@ -6,7 +6,9 @@ const EMAIL_RE = /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g;
 const CPF_RE = /\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b/g;
 const JWT_RE = /\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g;
 const BEARER_RE = /\bBearer\s+[A-Za-z0-9._~+/=-]+/gi;
-const SENSITIVE_QUERY_RE = /([?&](?:token|access_token|auth|key|password|cpf|email)=)[^&\s#]+/gi;
+// Depois de "#" vêm os tokens do fluxo implícito do OAuth; depois de ";", os parâmetros de matriz do Router.
+const SENSITIVE_PARAM_RE =
+  /([?&#;](?:(?:access|refresh|id|auth|csrf|xsrf)_?token|token|jwt|auth|authorization|code|(?:client_?)?secret|(?:api_?)?key|password|passwd|pwd|senha|session(?:_?id)?|sid|otp|pin|cpf|cnpj|email)=)[^&\s#;]+/gi;
 
 export function scrubPii(input: string): string {
   return input
@@ -14,7 +16,7 @@ export function scrubPii(input: string): string {
     .replace(BEARER_RE, 'Bearer [REDACTED_TOKEN]')
     .replace(EMAIL_RE, '[REDACTED_EMAIL]')
     .replace(CPF_RE, '[REDACTED_CPF]')
-    .replace(SENSITIVE_QUERY_RE, '$1[REDACTED]');
+    .replace(SENSITIVE_PARAM_RE, '$1[REDACTED]');
 }
 
 export function normalizeRoute(pathname: string): string {

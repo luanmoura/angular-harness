@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Mede o harness: o agente resolve tarefas no app de referência com as instruções, rules, skills e hooks reais do kit.
 //   node evals/run.mjs --validate                 prova que as tarefas são justas; não chama o modelo e não custa nada
-//   node evals/run.mjs --trials 5 --yes           roda de verdade e gasta créditos; sem --yes só mostra o custo máximo
+//   node evals/run.mjs --trials 5 --model <modelo> --yes   roda de verdade e gasta créditos; sem --yes só mostra o custo máximo
 //   opções: --label <nome>  --task <id>  --model <modelo>  --arm harness|control
 // --arm control roda as mesmas tarefas sem instruções, rules, skills, subagentes e hooks. Compare os dois com evals/compare.mjs.
 // O detalhe vai para evals/results (fora do Git) e o resumo, para evals/summaries: versione-o, é a evidência do que o kit entrega.
@@ -9,11 +9,11 @@
 // Exit 0: concluído. Exit 1: tarefa inválida ou erro de uso. Exit 2: houve falha de infraestrutura; não compare os números.
 
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { KIT } from '../kit/lib/workspace.mjs';
+import { KIT, kitVersion } from '../kit/lib/workspace.mjs';
 import { claudeVersion } from '../scripts/lib/project.mjs';
 import { InfraError, projectPermissions, runClaude } from './lib/claude.mjs';
 import { passAll, round, wilson } from './lib/stats.mjs';
@@ -38,6 +38,11 @@ if (!Number.isInteger(trials) || trials < 1 || !/^[\w.-]+$/.test(opts.label)) {
 
 if (!['harness', 'control'].includes(opts.arm)) {
   console.error('evals: --arm aceita harness ou control.');
+  process.exit(1);
+}
+
+if (opts.yes && !opts.validate && !opts.model) {
+  console.error('evals: informe --model. O modelo padrão muda sem aviso, e sem ele registrado os braços não se comparam.');
   process.exit(1);
 }
 
@@ -130,6 +135,7 @@ function summarize(task, runs) {
 }
 
 function measure() {
+  const kit = kitVersion(); // antes de rodar: uma edição no kit durante a medição não muda o que foi registrado
   const results = tasks.map((task) => {
     const runs = [];
     for (let i = 1; i <= trials; i++) {
@@ -145,8 +151,7 @@ function measure() {
   mkdirSync(out, { recursive: true });
   const date = new Date().toISOString();
   const file = join(out, date.replace(/[:.]/g, '-') + '-' + opts.arm + '-' + opts.label + '.json');
-  const kit = readFileSync(join(KIT, 'kit/VERSION'), 'utf8').trim();
-  const header = { date, label: opts.label, arm: opts.arm, model: opts.model ?? null, claude: claudeVersion(), kit, trials };
+  const header = { date, label: opts.label, arm: opts.arm, model: opts.model, claude: claudeVersion(), kit, trials };
   writeFileSync(file, JSON.stringify({ ...header, results }, null, 2));
   const summary = join(KIT, 'evals/summaries', basename(file));
   mkdirSync(join(KIT, 'evals/summaries'), { recursive: true });

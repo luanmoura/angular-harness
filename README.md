@@ -46,8 +46,8 @@ O papel de cada camada, e por que o hook não é uma barreira de segurança, est
 | `node --test "tests/**/*.test.mjs" "kit/tests/*.test.mjs"` | Hooks, scripts, workflows, instalador e evals, sem dependências externas |
 | `node --test kit/e2e/gates.test.mjs` | O app de `fixtures/app` passa no `verify`, e cada violação prometida é barrada pelas ferramentas reais. Instala pacotes em uma pasta temporária |
 | `node evals/run.mjs --validate` | Cada tarefa de eval reprova no início, pelo motivo declarado, e tem solução. Não chama o modelo |
-| `node evals/run.mjs --trials 5 --yes` | Taxa de acerto, confiabilidade e custo do agente com este harness. **Gasta créditos**; sem `--yes`, só mostra o teto |
-| `node evals/run.mjs --arm control --trials 5 --yes` | O mesmo, sem instruções, rules, skills, subagentes e hooks. **Gasta créditos** |
+| `node evals/run.mjs --trials 5 --model <modelo> --yes` | Taxa de acerto, confiabilidade e custo do agente com este harness. **Gasta créditos**; sem `--yes`, só mostra o teto |
+| `node evals/run.mjs --arm control --trials 5 --model <modelo> --yes` | O mesmo, sem instruções, rules, skills, subagentes e hooks. **Gasta créditos** |
 | `node evals/compare.mjs <controle.json> <harness.json>` | Se a diferença entre os dois braços é maior que o acaso |
 | `node scripts/harness-doctor.mjs` | Controles ligados, referências válidas |
 

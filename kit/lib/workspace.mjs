@@ -1,10 +1,23 @@
 // Monta o app de referência com o harness instalado, do jeito que um projeto real receberia.
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { walkFiles } from '../../scripts/lib/project.mjs';
 
 export const KIT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+
+const NOT_KIT_CONTENT = new Set(['node_modules', '.git', 'dist', '.angular', 'results', 'summaries', 'settings.local.json', 'plans', 'worktrees', 'agent-memory', 'agent-memory-local']);
+
+/** Versão e resumo do conteúdo (1.1.0+3f2a...): duas medições só se comparam se o kit era o mesmo, com ou sem VERSION novo. */
+export function kitVersion(root = KIT) {
+  const hash = createHash('sha256');
+  for (const file of walkFiles(root, '', NOT_KIT_CONTENT)) {
+    hash.update(file + '\0' + readFileSync(join(root, file), 'utf8').replaceAll('\r\n', '\n') + '\0');
+  }
+  return readFileSync(join(root, 'kit/VERSION'), 'utf8').trim() + '+' + hash.digest('hex').slice(0, 12);
+}
 
 /**
  * Opcional, mas recomendado: lockfile do package.json já mesclado pelo instalador (por isso mora fora da fixture).

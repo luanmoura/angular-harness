@@ -16,6 +16,7 @@ const [control, harness] = files.map((file) => JSON.parse(readFileSync(file, 'ut
 
 if (control.arm !== 'control' || harness.arm !== 'harness') fail('o primeiro arquivo precisa ser de --arm control e o segundo de --arm harness.');
 for (const key of ['model', 'claude', 'kit']) {
+  if (!control[key] || !harness[key]) fail(key + ' não foi registrado em um dos braços; meça de novo com --model.');
   if (control[key] !== harness[key]) fail(key + ' difere entre os braços (' + control[key] + ' e ' + harness[key] + '): a diferença não seria do harness.');
 }
 const names = ({ results }) => results.map((r) => r.tarefa).sort().join();
