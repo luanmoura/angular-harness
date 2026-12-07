@@ -31,11 +31,11 @@ O Claude Code não tem sandbox no Windows nativo, e este projeto exige sandbox (
 ## O que vem no kit
 | Camada | Onde | O que faz |
 |---|---|---|
-| Contexto | `AGENTS.md`, `CLAUDE.md`, `.claude/rules/`, `.claude/skills/` | Cerca de 70 linhas fixas; o resto carrega conforme o arquivo tocado |
-| Aviso imediato | `.claude/hooks/`, `.claude/agents/` | Nega segredo, push forçado e edição de protegidos, também pelo shell; roda o lint a cada edição; não encerra com teste vermelho; revisores sem escrita |
+| Contexto | `config/instructions/`, `.claude/rules/`, `.claude/skills/` | Cerca de 70 linhas fixas; o resto carrega conforme o arquivo tocado |
+| Aviso imediato | `.claude/hooks/`, `.claude/agents/` | Nega segredo, push forçado e edição de protegidos, também pelo shell e por servidores MCP; roda o lint a cada edição; não encerra com teste vermelho; revisores sem escrita |
 | Isolamento | `.claude/settings.json`, `.devcontainer/` | Sandbox de disco e rede, permissões mínimas |
 | Gates locais | `config/`, `scripts/`, `.husky/` | Prettier, ESLint tipado com regras de arquitetura, Stylelint de tokens, `ngc` estrito, Vitest, budgets, Stryker |
-| Gates no servidor | `config/github/workflows/`, `.github/CODEOWNERS` | `verify`, mutação, Playwright com axe, Lighthouse, gitleaks e comparação de asserções com a base |
+| Gates no servidor | `config/github/workflows/`, `.github/CODEOWNERS` | `verify`, mutação, Playwright com axe, Lighthouse, gitleaks, comparação de asserções com a base e spec obrigatório para código novo |
 | Governança | `docs/` | ADRs, modelo de ameaças, política de dados, runbook e registro de escapes |
 
 O papel de cada camada, e por que o hook não é uma barreira de segurança, está no [ADR 0003](docs/adr/0003-enforcement-layers.md).
@@ -43,17 +43,19 @@ O papel de cada camada, e por que o hook não é uma barreira de segurança, est
 ## Desenvolver o kit
 | Comando | Prova |
 |---|---|
-| `node --test "tests/**/*.test.mjs" "kit/tests/*.test.mjs"` | Hooks, scripts, workflows, instalador e evals, sem dependências externas |
+| `npm run verify` | Hooks, scripts, workflows, instalador, evals e doctor, sem instalar nada |
+| `npm run verify:fast` | O mesmo, sem o doctor |
 | `node --test kit/e2e/gates.test.mjs` | O app de `fixtures/app` passa no `verify`, e cada violação prometida é barrada pelas ferramentas reais. Instala pacotes em uma pasta temporária |
 | `node evals/run.mjs --validate` | Cada tarefa de eval reprova no início, pelo motivo declarado, e tem solução. Não chama o modelo |
 | `node evals/run.mjs --trials 5 --model <modelo> --yes` | Taxa de acerto, confiabilidade e custo do agente com este harness. **Gasta créditos**; sem `--yes`, só mostra o teto |
 | `node evals/run.mjs --arm control --trials 5 --model <modelo> --yes` | O mesmo, sem instruções, rules, skills, subagentes e hooks. **Gasta créditos** |
 | `node evals/compare.mjs <controle.json> <harness.json>` | Se a diferença entre os dois braços é maior que o acaso |
-| `node scripts/harness-doctor.mjs` | Controles ligados, referências válidas |
 
 `HARNESS_WORKSPACE=<pasta>` reaproveita o `node_modules` entre execuções do app de referência e das evals.
 
-`kit/`, `fixtures/`, `evals/` e `config/` não vão para o projeto. Uma mudança em regra, hook ou config começa pela sonda que falha, em `kit/e2e/gates.test.mjs` ou `tests/`. Ao publicar uma versão para os projetos, aumente `kit/VERSION`.
+`kit/`, `fixtures/`, `evals/` e o `AGENTS.md`, o `CLAUDE.md` e o `package.json` da raiz não vão para o projeto. De `config/`, cada item vai para a posição indicada em `kit/install.mjs`. As regras de trabalho neste repositório, como editar os hooks em um clone, estão em [AGENTS.md](AGENTS.md).
+
+Uma mudança em regra, hook ou config começa pela sonda que falha, em `kit/e2e/gates.test.mjs` ou `tests/`. Ao publicar uma versão para os projetos, aumente `kit/VERSION`.
 
 ## Limites
 - Ainda não há resultado de eval versionado em `evals/summaries`: o ganho do harness sobre o agente puro não foi medido.

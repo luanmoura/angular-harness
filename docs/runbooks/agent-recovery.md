@@ -6,12 +6,14 @@
 ```bash
 npm run agent:preflight   # valida árvore limpa, bloqueia main e cria tag pre-agent-<timestamp>
 ```
-Para trabalho paralelo, use um worktree por tarefa ortogonal:
+Para trabalho paralelo, use uma worktree por tarefa independente:
 ```bash
 git worktree add ../wt-feature-x -b agent/feature-x
+cd ../wt-feature-x && npm ci   # a worktree nasce sem node_modules
 # ao finalizar:
 git worktree remove ../wt-feature-x && git worktree prune
 ```
+Os hooks acompanham a sessão: com o agente em uma worktree, o guard protege os arquivos dela e o Stop verifica o código dela. Sem `npm ci`, o Stop bloqueia o encerramento e pede a instalação.
 
 ## Quando algo der errado (em ordem)
 > Os comandos destrutivos abaixo são para a pessoa. O guard os nega ao agente de propósito.

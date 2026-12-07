@@ -24,6 +24,7 @@ paths:
 
 ## Anti-reward-hacking
 - Nunca remova nem enfraqueça asserções existentes (`toBe(42)` trocado por `toBeTruthy()` ou `toBeGreaterThan(0)`, `expect` posto dentro de `if` ou de `try/catch`, caso retirado de `it.each`). O CI compara cada spec com a base e reprova; se a regra de negócio mudou mesmo, explique e deixe a label `assertions-approved` para o humano.
+- Componente, diretiva, pipe, adapter e função de `core/domain` novos têm spec ao lado (`x.ts` e `x.spec.ts`): sem ele, o CI reprova.
 - Não mude o valor esperado para acompanhar o código sem um requisito que o justifique.
 - Nunca deixe `it.skip`, `{ skip: true }`, `ctx.skip()`, `xit`, `fit`, `fdescribe`, `.only` ou mocks que apenas devolvem o valor esperado sem exercitar a lógica.
 - Todo teste novo precisa falhar se o comportamento testado for quebrado propositalmente.

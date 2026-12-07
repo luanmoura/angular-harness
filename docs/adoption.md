@@ -19,7 +19,7 @@ Sem este passo, nenhum gate é obrigatório.
    - checks obrigatórios `CI` e `Asserções`;
    - bloqueio de force push e de exclusão;
    - lista de bypass vazia, inclusive para administradores.
-3. Crie a label `assertions-approved`. Quem a aplica declara que leu a mudança nos specs e que ela é intencional.
+3. Crie a label `assertions-approved`. Quem a aplica declara que leu a mudança nos specs e que ela é intencional. Ela libera tudo o que o check `Asserções` listou no PR, inclusive código novo sem spec ao lado: leia a lista inteira no log antes de aplicar.
    - Ela vale só para o commit em que foi aplicada. Depois de um push, de outra label ou de reabrir o PR, retire e aplique de novo. Deixe-a por último.
    - Quem abriu o PR não pode aplicá-la.
 4. O agente roda com as credenciais de quem o usa. Não deixe nessa máquina um login do `gh` com permissão de administrador no repositório.
