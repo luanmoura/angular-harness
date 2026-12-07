@@ -67,3 +67,56 @@ test('base inexistente reprova em vez de passar em silêncio', (t) => {
   const dir = gitProject(t, { 'src/a.spec.ts': SPEC });
   assert.equal(runNode('scripts/check-assertions-diff.mjs', ['origin/nao-existe', 'HEAD'], { cwd: dir }).status, 1);
 });
+
+const COMPONENT = "import { Component } from '@angular/core';\n@Component({ selector: 'app-x', template: '' })\nexport class X {}\n";
+
+test('reprova código novo e testável sem spec ao lado', async (t) => {
+  const files = {
+    'src/app/features/x/ui/x.ts': COMPONENT,
+    'src/app/shared/x.pipe.ts': "@Pipe({ name: 'x' })\nexport class XPipe {}\n",
+    'src/app/features/x/data-access/x.adapter.ts': 'export const toX = (dto: Dto) => dto;\n',
+    'src/app/core/domain/tax.ts': 'export function tax(v: number) {\n  return v;\n}\n',
+    'projects/loja/src/app/x.ts': COMPONENT,
+  };
+  for (const [file, content] of Object.entries(files)) {
+    await t.test(file, (t) => {
+      const run = check(t, (dir) => writeFiles(dir, { [file]: content }));
+      assert.equal(run.status, 1);
+      assert.ok(run.stderr.includes(file + ': código novo sem spec'), run.stderr);
+      const tested = check(t, (dir) => writeFiles(dir, { [file]: content, [file.replace(/\.ts$/, '.spec.ts')]: SPEC }));
+      assert.equal(tested.status, 0, tested.stderr);
+    });
+  }
+});
+
+test('não exige spec de código sem comportamento próprio, gerado, legado ou que já existia', async (t) => {
+  const files = {
+    'src/app/core/domain/invoice.ts': 'export interface Invoice {\n  id: string;\n}\n',
+    'src/app/features/x/x.routes.ts': 'export const routes = [];\n',
+    'src/app/app.config.ts': 'export const appConfig = {};\n',
+    'src/gen/api.ts': COMPONENT,
+    'src/app/legacy/x.ts': COMPONENT,
+    'src/app/shared/x.ts': "// @Component({ só no comentário })\nexport const x = 1;\n",
+    'e2e/pages/x.ts': COMPONENT,
+  };
+  for (const [file, content] of Object.entries(files)) {
+    await t.test(file, (t) => {
+      const run = check(t, (dir) => writeFiles(dir, { [file]: content }));
+      assert.equal(run.status, 0, run.stderr);
+    });
+  }
+  await t.test('arquivo movido', (t) => {
+    const dir = gitProject(t, { 'src/app/a.ts': COMPONENT });
+    git(dir, 'checkout', '-qb', 'feat');
+    writeFiles(dir, { 'src/app/b/.gitkeep': '' });
+    git(dir, 'mv', 'src/app/a.ts', 'src/app/b/a.ts');
+    git(dir, 'commit', '-qm', 'move');
+    assert.equal(runNode('scripts/check-assertions-diff.mjs', ['main', 'HEAD'], { cwd: dir }).status, 0);
+  });
+});
+
+test('reprova mock do próprio módulo testado', (t) => {
+  const run = check(t, replaceSpec("vi.mock('./a');\n" + SPEC));
+  assert.equal(run.status, 1);
+  assert.match(run.stderr, /mock/);
+});

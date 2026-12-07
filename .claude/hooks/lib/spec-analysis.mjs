@@ -89,9 +89,30 @@ function bodyAt(masked, from) {
 const returnsAtTop = (block) => [...block.matchAll(/\breturn\b/g)].some(({ index }) => balanced(block.slice(1, index)));
 const balanced = (text) => [...text].reduce((depth, c) => depth + ('([{'.includes(c) ? 1 : ')]}'.includes(c) ? -1 : 0), 0) === 0;
 
-/** Trechos em que um expect() pode não executar ou não reprovar: condição, depois de return, catch e try que engole o erro. */
+const FUNCTION = /(?<![.\w])(export\s+(?:default\s+)?)?(?:async\s+)?(?:function\s*\*?\s*(\w+)\s*(?:<[^(]*>)?\(|(?:const|let|var)\s+(\w+)\s*(?::[^=]+)?=\s*(?:async\b\s*)?(?:function\b[^(]*\(|\(|(?=\w+\s*=>)))/g;
+
+/** Corpos de funções declaradas no spec e nunca citadas fora delas mesmas. */
+function* uncalledFunctions(masked) {
+  for (const match of masked.matchAll(FUNCTION)) {
+    const name = match[2] ?? match[3];
+    if (match[1]) continue;
+    const from = match.index + match[0].length;
+    const params = match[0].endsWith('(') ? scan(masked, from) + 1 : from;
+    const arrow = match[3] && !/\bfunction\b/.test(match[0]);
+    const opening = (arrow ? /^[^;\n]*?=>/ : /^(?:\s*:[^{;]*)?(?=\s*\{)/).exec(masked.slice(params));
+    if (!opening) continue;
+    const [start, end] = bodyAt(masked, params + opening[0].length);
+    const others = masked.slice(0, match.index) + ' ' + masked.slice(end);
+    if (!new RegExp('(?<![\\w$])' + name + '(?![\\w$])').test(others)) yield [start, end];
+  }
+}
+
+/**
+ * Trechos em que um expect() pode não executar ou não reprovar: condição, laço que nunca entra, função que ninguém chama,
+ * depois de return, catch e try que engole o erro.
+ */
 function unreliableRegions(masked) {
-  const regions = [];
+  const regions = [...uncalledFunctions(masked)];
   const restOfBlock = (from) => regions.push([from, scan(masked, from)]);
   const branch = (from) => {
     const [start, end] = bodyAt(masked, from);
@@ -105,6 +126,12 @@ function unreliableRegions(masked) {
     const otherwise = /^\s*else\b(?!\s*if\b)/.exec(masked.slice(end));
     if (otherwise) branch(end + otherwise[0].length);
   }
+  for (const match of masked.matchAll(/(?<![.\w])(?:while|for(?:\s+await)?)\s*\(/g)) {
+    const start = match.index + match[0].length;
+    const end = scan(masked, start);
+    if (/^\s*false\s*$|\bof\s*\[\s*\]\s*$|;\s*false\s*;/.test(masked.slice(start, end))) regions.push(bodyAt(masked, end + 1));
+  }
+  for (const match of masked.matchAll(/(?<![\w)\]]\s*)\[\s*\]\s*\.\s*\w+\s*\(/g)) restOfBlock(match.index + match[0].length);
   for (const match of masked.matchAll(/(?<![.\w])return\b/g)) {
     const after = match.index + match[0].length;
     const end = /^[ \t]*\r?\n/.test(masked.slice(after)) ? after : scan(masked, after, ';');
@@ -199,8 +226,17 @@ export function analyzeSpec(source) {
   return result;
 }
 
-/** Lista os motivos pelos quais `after` verifica menos do que `before`. */
-export function weakenings(before, after) {
+/** Quantas vezes o spec troca por mock o próprio módulo que deveria testar (cart.spec.ts com vi.mock('./cart')). */
+function mocksOfTarget(source, file) {
+  const target = file.split('/').pop().replace(/(?:\.(?:acceptance|characterization|integration))?\.(?:spec|test)\.[cm]?tsx?$/i, '');
+  if (!target) return 0;
+  const calls = stripComments(source).matchAll(/\b(?:vi|jest)\s*\.\s*(?:mock|doMock)\s*\(\s*(?:import\s*\(\s*)?(['"`])\.\/([^'"`]+)\1\s*\)?\s*(,\s*\{\s*spy:\s*true\s*\})?/g);
+  // Com { spy: true } a implementação real continua rodando.
+  return [...calls].filter(([, , path, spy]) => !spy && path.replace(/\.[jt]s$/, '') === target).length;
+}
+
+/** Lista os motivos pelos quais `after` verifica menos do que `before`. `file` é o caminho do spec. */
+export function weakenings(before, after, file = '') {
   const a = analyzeSpec(before);
   const b = analyzeSpec(after);
   const reasons = [];
@@ -210,6 +246,7 @@ export function weakenings(before, after) {
   } else if (b.exact < a.exact) reasons.push('troca ' + (a.exact - b.exact) + ' asserção(ões) exata(s) por matcher mais frouxo');
   if (b.tautologies > a.tautologies) reasons.push('adiciona asserção tautológica');
   if (b.disabled > a.disabled) reasons.push('pula, foca ou desabilita testes (skip/only/todo/fails/xit/fit, opção, contexto ou tabela vazia)');
+  if (mocksOfTarget(after, file) > mocksOfTarget(before, file)) reasons.push('substitui por mock o próprio módulo testado');
   if (b.cases < a.cases) reasons.push('remove ' + (a.cases - b.cases) + ' caso(s) de it.each/it.for');
   return reasons;
 }

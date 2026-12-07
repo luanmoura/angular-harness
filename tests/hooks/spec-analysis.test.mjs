@@ -43,6 +43,14 @@ table('acusa asserção que deixou de ser executada ou de reprovar', {
   'catch vazio': body('  try {\n' + BOTH + '\n  } catch {}'),
   'catch que só registra': body('  try {\n' + BOTH + '\n  } catch (error) {\n    console.log(error);\n  }'),
   'asserção só no catch': body('  try {\n    run();\n  } catch (error) {\n' + BOTH + '\n  }'),
+  'laço sobre lista vazia': body('  for (const item of []) {\n' + BOTH + '\n  }'),
+  'while (false)': body('  while (false) {\n' + BOTH + '\n  }'),
+  'for com condição falsa': body('  for (let i = 0; false; i++) {\n' + BOTH + '\n  }'),
+  'callback de lista vazia': body('  [].forEach(() => {\n' + BOTH + '\n  });'),
+  'função declarada e nunca chamada': body('  function verifica() {\n' + BOTH + '\n  }'),
+  'função com tipo de retorno nunca chamada': body('  async function verifica(a: string): Promise<void> {\n' + BOTH + '\n  }'),
+  'arrow function nunca chamada': body('  const verifica = () => {\n' + BOTH + '\n  };'),
+  'função que só chama a si mesma': body('  const verifica = (n: number) => {\n' + BOTH + '\n    verifica(n - 1);\n  };'),
   '.catch() na asserção': body('  await expect(total).resolves.toBe(42).catch(() => undefined);\n  expect(items).toEqual([1, 2]);'),
 }, flagged);
 
@@ -71,6 +79,11 @@ table('não acusa evolução legítima', {
   'guarda que lança': body("  if (!total) throw new Error('sem total');\n" + BOTH),
   'catch que relança': body('  try {\n' + BOTH + '\n  } catch (error) {\n    throw new Error(String(error));\n  }'),
   'try/finally': body('  try {\n' + BOTH + '\n  } finally {\n    close();\n  }'),
+  'laço sobre itens': body('  for (const item of items) {\n' + BOTH + '\n  }'),
+  'função auxiliar chamada': body('  const verifica = () => {\n' + BOTH + '\n  };\n  verifica();'),
+  'função auxiliar passada como referência': body('  function verifica() {\n' + BOTH + '\n  }\n  items.forEach(verifica);'),
+  'função auxiliar exportada': [BEFORE, 'export function verifica() {\n' + BOTH + '\n}\n'],
+  'resultado guardado em variável': body('  const total = (1 + 2);\n' + BOTH),
   'paginação com skip': body('  const page = list({ skip: 10 });\n  repo.skip(5);\n' + BOTH),
   'opção desligada': body(BOTH, { title: "'soma', { skip: false }" }),
   'mais linhas na tabela': [BEFORE.replace('it(', 'it.each([1])('), BEFORE.replace('it(', 'it.each([1, 2])(')],
@@ -84,4 +97,16 @@ test('mascarar literais preserva o comprimento: os índices valem nas duas forma
   assert.equal(masked.length, code.length);
   assert.equal(masked.indexOf('expect('), code.indexOf('expect('));
   assert.doesNotMatch(masked, /x\(|\[\(\]/);
+});
+
+test('acusa mock do próprio módulo testado', async (t) => {
+  const after = (line) => line + '\n' + BEFORE;
+  for (const line of ["vi.mock('./cart');", 'vi.mock("./cart.ts", () => ({}));', "vi.mock(import('./cart'), () => ({}));", "jest.mock('./cart');", "vi.doMock('./cart');"]) {
+    await t.test(line, () => assert.match(weakenings(BEFORE, after(line), 'src/app/cart.spec.ts').join(), /mock/));
+  }
+  for (const line of ["vi.mock('./api');", "vi.mock('../cart');", "vi.mock('./cart', { spy: true });", "// vi.mock('./cart');"]) {
+    await t.test(line, () => assert.deepEqual(weakenings(BEFORE, after(line), 'src/app/cart.spec.ts'), []));
+  }
+  await t.test('spec com sufixo', () => assert.notDeepEqual(weakenings(BEFORE, after("vi.mock('./cart');"), 'cart.characterization.spec.ts'), []));
+  await t.test('mock que já existia', () => assert.deepEqual(weakenings(after("vi.mock('./cart');"), after("vi.mock('./cart');"), 'cart.spec.ts'), []));
 });

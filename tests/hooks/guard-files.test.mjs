@@ -188,3 +188,10 @@ test('código: pergunta em supressões e padrões de alto risco', async (t) => {
     await t.test(name, () => assert.equal(edit(file, '', content), 'ask'));
   }
 });
+
+test('mock do próprio módulo testado pede aprovação', () => {
+  const content = "vi.mock('./cart');\nit('x', () => {\n  expect(total()).toBe(1);\n});\n";
+  const result = evaluate({ tool_name: 'Write', tool_input: { file_path: 'src/app/cart.spec.ts', content } }, { root: REPO_ROOT });
+  assert.equal(result?.decision, 'ask');
+  assert.match(result.reason, /mock/);
+});

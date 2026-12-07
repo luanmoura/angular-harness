@@ -92,7 +92,7 @@ function contents(tool, input, current) {
 }
 
 function inspectSpec(file, before, after) {
-  const reasons = weakenings(before, after);
+  const reasons = weakenings(before, after, file);
   if (unwaivedAxeBypasses(after).length > unwaivedAxeBypasses(before).length) {
     reasons.push('adiciona exceção de axe sem "// a11y-waiver: #<issue>"');
   }
