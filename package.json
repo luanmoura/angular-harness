@@ -1,0 +1,9 @@
+{
+  "name": "angular-harness-kit",
+  "private": true,
+  "scripts": {
+    "verify:fast": "node --test \"tests/**/*.test.mjs\" \"kit/tests/*.test.mjs\"",
+    "verify": "npm run verify:fast && node scripts/harness-doctor.mjs --skip-tests",
+    "harness:doctor": "node scripts/harness-doctor.mjs"
+  }
+}

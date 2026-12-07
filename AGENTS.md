@@ -1,32 +1,33 @@
 # AGENTS.md
 
+Este repositório é o kit, não um app Angular. Ele instala regras, hooks, configs e CI em apps Angular 22. As instruções que os apps recebem estão em `config/instructions/`.
+
 ## Comandos
-- Verificação rápida (loop de edição): `npm run verify:fast` (Prettier + ESLint + Stylelint + typecheck + testes)
-- Verificação completa (obrigatória antes de encerrar/PR): `npm run verify` (`verify:fast` + build de produção com budgets + testes do harness)
-- Lint: `npm run lint` (sem warnings) · Formatar: `npm run format`
-- Typecheck de código, templates e specs: `npm run typecheck` (`tsc --noEmit` na raiz não verifica nada em um projeto do Angular CLI)
-- Testes uma vez: `npm run test:ci` · um arquivo: `npm run test:ci -- --include src/app/x.spec.ts`
-- E2E e acessibilidade: `npm run e2e` · Mutação em `core/domain`: `npm run test:mutation`
-- Saúde do harness: `npm run harness:doctor` · Dev server: `npm start`
+- Verificação rápida (hooks, scripts, instalador e evals): `npm run verify:fast`
+- Verificação completa, obrigatória antes de encerrar: `npm run verify` (a rápida mais o doctor)
+- Uma suíte só: `node --test tests/hooks/guard-shell.test.mjs`
+- Ferramentas reais contra o app de referência: `node --test kit/e2e/gates.test.mjs` e `node evals/run.mjs --validate`. **Instalam pacotes npm: só com aprovação.**
+- `node evals/run.mjs --yes` **gasta créditos**: só com aprovação.
 
-## Fronteiras e restrições que o código não mostra
-- **Estado (3 donos — ver `docs/adr/0002-state-boundaries.md`):**
-  - Filtros, ordenação, página e aba vivem na **URL** (`withComponentInputBinding` + `router.navigate` com `queryParamsHandling: 'merge'`).
-  - Dados do servidor vivem em **`data-access/`** (`resource()`/`httpResource()` + Adapter puro DTO → domínio).
-  - Estado efêmero de UI vive em **`signal()`** local; derivado sempre em **`computed()`** (ou `linkedSignal()` se editável), nunca via `effect()`.
-- **Camadas:** `features/<feature>/` tem a página na raiz, `ui/` e `data-access/`; regra de negócio pura fica em `core/domain/`. O lint reprova import que cruza a fronteira.
-- **Datas e contratos:** a API aceita apenas datas em **UTC ISO-8601**; nunca envie `Date` local.
-- **Áreas protegidas:** `src/gen/` é código gerado (nunca edite à mão); `src/app/legacy/` está em produção (não copie seus padrões para código novo); `src/styles/tokens.css` é gerado de `tokens/`.
-- **Dependências:** não instale, atualize ou remova pacotes npm sem aprovação humana explícita.
+## O que vai para os projetos
+| Aqui | No projeto |
+|---|---|
+| `.claude/`, `.mcp.json`, `.github/`, `.husky/`, `.devcontainer/`, `docs/`, `e2e/`, `scripts/`, `tests/` | Mesma posição, menos `.github/workflows/` e `docs/harness-log.md` |
+| `config/` | A posição de cada item está em `TEMPLATES`, em `kit/install.mjs` |
+| `AGENTS.md`, `CLAUDE.md`, `package.json`, `README.md`, `kit/`, `fixtures/`, `evals/` | Não vão |
 
-## Fluxo proporcional ao risco
-- **Bug claro (< ~20 linhas, causa conhecida):** escreva primeiro o teste vermelho que reproduz o bug → confirme a falha pelo motivo certo → corrija → `npm run verify`. Não crie spec.
-- **Ajuste visual/copy sem lógica:** edite → `npm run verify:fast` → valide no navegador e só com teclado.
-- **Feature ambígua ou com casos de borda:** spec de 1 página aprovada → plano aprovado (<= 15 linhas) → implementação + 1 teste por critério → `npm run verify` → revisão isolada → humano.
-- **Decisão arquitetural durável:** registre ADR no formato Nygard em `docs/adr/` e atualize `docs/adr/README.md`.
+- Escreva o que é distribuído do ponto de vista do app: `docs/` e `.claude/` não citam `kit/` como se existisse lá, e os comandos são os de `config/package.scripts.json`.
+- As suítes de `tests/` também rodam dentro dos projetos. O que depende de `kit/`, `config/` ou `fixtures/` fica em `kit/tests/`.
 
-## Gates e critério de saída
-- Toda entrega de código exige `npm run verify` com exit code `0`. Inclua o comando e as últimas linhas da saída no resumo final como evidência.
-- Se um gate falhar, corrija o código. Se considerar o gate incorreto, pare e relate com o log.
-- Se um hook negar uma ação, não procure outro caminho para o mesmo efeito: explique ao humano o que precisa e por quê.
-- Não altere `angular.json` (budgets), `eslint.config.*`, `eslint/`, `stylelint.config.*`, `tsconfig*.json`, `scripts/`, thresholds de snapshot/Stryker, nem enfraqueça asserções em `*.spec.ts`, adicione `it.skip`/`only`, `eslint-disable`, `@ts-ignore` ou execute `--update-snapshots` sem aprovação explícita.
+## Restrições
+- **Os hooks deste repositório valem para a sua sessão.** Uma edição pela metade em `.claude/hooks/` faz o guard falhar fechado e bloqueia tudo, inclusive o conserto. Trabalhe em um clone na pasta temporária, teste lá e traga o commit pronto com `git fetch` e `git merge --ff-only`.
+- **Só módulos nativos do Node** em hooks, scripts, instalador e suítes. A raiz não tem dependências npm.
+- **O instalador nunca sobrescreve o que é do projeto.** Mudança em `kit/install.mjs` exige teste em `kit/tests/upgrade.test.mjs`.
+- **Windows, Linux e macOS:** teste caminhos com `\` e `/`, e `.mjs` sem depender de shell.
+
+## Fluxo
+- Toda mudança em regra, hook, script ou config começa pelo teste vermelho que prova o furo. Inclua também o caso legítimo que precisa continuar passando: bloqueio falso faz as pessoas desligarem a trava.
+- Furo encontrado vira uma linha em `docs/harness-log.md`, com o teste que prova a trava.
+- Mudou um risco ou o limite de um controle: atualize `docs/threat-model.md`. Decisão durável: ADR em `docs/adr/`.
+- Mudou algo que vai para os projetos: aumente `kit/VERSION` (SemVer).
+- Não enfraqueça teste nem trava para a verificação passar. Se um hook negar uma ação, explique ao humano o que precisa e por quê.

@@ -62,10 +62,12 @@ const kept = (text) => plan.push({ kind: 'MANTIDO', text });
 // ----------------------------------------------------------------------------------------- arquivos copiados
 
 /** Diretórios e arquivos copiados na mesma posição. */
-const SAME_PLACE = ['AGENTS.md', 'CLAUDE.md', '.mcp.json', '.claude', '.github', '.husky', '.devcontainer', 'docs', 'e2e', 'scripts', 'tests'];
+const SAME_PLACE = ['.mcp.json', '.claude', '.github', '.husky', '.devcontainer', 'docs', 'e2e', 'scripts', 'tests'];
 const KIT_ONLY = /^\.claude\/(?:settings\.local\.json$|harness-manifest\.json$|agent-memory|plans\/|worktrees\/)|^\.github\/workflows\/|^docs\/harness-log\.md$/;
 /** Templates de config/ e sua posição no app. `rivals`: configs equivalentes que já governariam a ferramenta. */
 const TEMPLATES = [
+  ['config/instructions/AGENTS.md', 'AGENTS.md'],
+  ['config/instructions/CLAUDE.md', 'CLAUDE.md'],
   ['config/github/workflows', '.github/workflows'],
   ['config/eslint.config.mjs', 'eslint.config.mjs', /^(eslint\.config\.|\.eslintrc)/],
   ['config/eslint', 'eslint'],

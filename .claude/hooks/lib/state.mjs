@@ -1,11 +1,13 @@
 // Estado por sessão do Stop hook, guardado fora do projeto. Independe de Git: compara o conteúdo do código.
 
 import { createHash } from 'node:crypto';
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 const CODE_DIRS = ['src', 'libs', 'projects', 'apps', 'packages', 'e2e', 'tokens', 'eslint', 'public', 'scripts', '.claude/hooks/lib'];
+/** No repositório do kit, o código verificado é o próprio harness. */
+const KIT_DIRS = ['kit', 'config', 'evals', 'tests', 'fixtures', '.github', '.claude/hooks', '.claude/rules', '.claude/agents'];
 const IGNORED = new Set(['node_modules', 'dist', '.angular', '.git', 'coverage', 'reports', 'test-results', 'playwright-report']);
 /** Recriado por `tokens:build` a cada verificação: uma worktree nova ainda não o tem. */
 const GENERATED = 'src/styles/tokens.css';
@@ -28,6 +30,11 @@ export function codeFingerprint(root) {
   };
   for (const entry of list(root)) if (ROOT_CONFIG.test(entry.name)) add(root, entry, entry.name);
   for (const name of CODE_DIRS) walk(join(root, name), name);
+  if (existsSync(join(root, 'kit/install.mjs'))) {
+    for (const name of KIT_DIRS) walk(join(root, name), name);
+    const settings = list(join(root, '.claude')).find((entry) => entry.name === 'settings.json');
+    if (settings) add(join(root, '.claude'), settings, '.claude/settings.json');
+  }
   return hash.digest('hex');
 }
 

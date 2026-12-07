@@ -36,6 +36,9 @@ test('--apply instala o harness e não leva o que é só do kit', (t) => {
     'style-dictionary.config.mjs', 'tokens/tokens.tokens.json', 'scripts/typecheck.mjs', 'tests/hooks/settings.test.mjs', 'e2e/a11y.spec.ts',
     'src/app/core/observability/telemetry-error.handler.ts', 'docs/adr/README.md',
   ]) assert.ok(existsSync(join(dir, file)), file);
+  for (const file of ['AGENTS.md', 'CLAUDE.md']) {
+    assert.equal(readFileSync(join(dir, file), 'utf8'), readFileSync(join(REPO_ROOT, 'config/instructions', file), 'utf8'), file + ' do projeto, não o do kit');
+  }
   for (const file of ['kit', 'fixtures', 'evals', 'config', '.claude/settings.local.json', '.github/workflows/kit.yml']) {
     assert.ok(!existsSync(join(dir, file)), file);
   }

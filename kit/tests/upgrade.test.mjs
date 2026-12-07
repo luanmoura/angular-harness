@@ -6,7 +6,7 @@ import { cpSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs
 import { join } from 'node:path';
 import { REPO_ROOT, tempProject, writeFiles } from '../../tests/helpers.mjs';
 
-const KIT_ITEMS = ['AGENTS.md', 'CLAUDE.md', '.mcp.json', '.claude', '.github', '.husky', '.devcontainer', 'docs', 'e2e', 'scripts', 'tests', 'config', 'kit'];
+const KIT_ITEMS = ['.mcp.json', '.claude', '.github', '.husky', '.devcontainer', 'docs', 'e2e', 'scripts', 'tests', 'config', 'kit'];
 const HOOK = '.claude/hooks/lib/policy.mjs';
 const MANIFEST = '.claude/harness-manifest.json';
 

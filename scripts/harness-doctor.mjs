@@ -18,6 +18,9 @@ const results = [];
 
 const at = (...parts) => join(ROOT, ...parts);
 const has = (rel) => existsSync(at(rel));
+/** No repositório do kit, as instruções que o projeto recebe ficam em config/instructions/. */
+const KIT = has('kit/install.mjs');
+const APP_INSTRUCTIONS = ['config/instructions/AGENTS.md', 'config/instructions/CLAUDE.md'];
 const read = (rel) => readFileSync(at(rel), 'utf8');
 const record = (status, area, message, action = '') => results.push({ status, area, message, action });
 /** PASS quando não há problemas; caso contrário, uma linha por problema. */
@@ -110,21 +113,15 @@ function checkMcp() {
 // -------------------------------------------------------------------------------- contexto, skills e agentes
 
 function checkContext() {
-  let lines = 0;
-  let chars = 0;
-  const always = (rel) => {
-    const text = read(rel).replace(/<!--[\s\S]*?-->/g, '');
-    lines += text.split('\n').length;
-    chars += text.length;
-  };
-  for (const rel of ['AGENTS.md', 'CLAUDE.md', '.claude/CLAUDE.md']) if (has(rel)) always(rel);
+  const always = []; // rules sem paths: entram em toda sessão
+  let indexes = 0;
   if (has('CLAUDE.md') && has('.claude/CLAUDE.md')) record('WARN', 'memória', 'CLAUDE.md na raiz e em .claude/.', 'Mantenha um só dono.');
 
   const rules = has('.claude/rules') ? readdirSync(at('.claude/rules')).filter((f) => f.endsWith('.md')) : [];
   const ruleProblems = [];
   for (const file of rules) {
     const fm = frontmatter('.claude/rules/' + file);
-    if (fm === null) always('.claude/rules/' + file);
+    if (fm === null) always.push('.claude/rules/' + file);
     else {
       if (/^globs:/m.test(fm)) ruleProblems.push(file + ': "globs:" é ignorado pelo Claude Code; use "paths:".');
       if (/["']\*\*\/\*\.ts["']/.test(fm)) ruleProblems.push(file + ': "**/*.ts" é amplo demais.');
@@ -144,7 +141,7 @@ function checkContext() {
     if (field(fm, 'name') !== name) skillProblems.push(name + ': name difere da pasta.');
     if (/^disable-model-invocation:\s*true/m.test(fm)) continue;
     const size = field(fm, 'description').length + field(fm, 'when_to_use').length;
-    chars += size;
+    indexes += size;
     if (size > 1536) skillProblems.push(name + ': descrição acima de 1536 caracteres.');
   }
   report('skills', skills.length + ' skills válidas.', skillProblems);
@@ -157,7 +154,7 @@ function checkContext() {
       agentProblems.push(file + ': sem frontmatter.');
       continue;
     }
-    chars += field(fm, 'description').length;
+    indexes += field(fm, 'description').length;
     const tools = field(fm, 'tools');
     if (/Bash\(/.test(tools)) agentProblems.push(file + ': Bash(...) não é suportado em tools; use hook PreToolUse.');
     if (/\bBash\b/.test(tools) && !fm.includes('readonly-git.mjs')) agentProblems.push(file + ': subagente com Bash sem o hook readonly-git.mjs.');
@@ -166,40 +163,55 @@ function checkContext() {
   }
   report('agents', agents.length + ' subagentes com privilégio mínimo.', agentProblems);
 
-  const tokens = Math.ceil(chars / 3.5);
+  budget('Contexto fixo', ['AGENTS.md', 'CLAUDE.md', '.claude/CLAUDE.md', ...always], indexes);
+  if (KIT) budget('Contexto fixo que o app recebe', [...APP_INSTRUCTIONS, ...always], indexes);
+}
+
+function budget(label, files, indexes) {
+  const texts = files.filter(has).map((rel) => read(rel).replace(/<!--[\s\S]*?-->/g, ''));
+  const lines = texts.reduce((sum, text) => sum + text.split('\n').length, 0);
+  const tokens = Math.ceil(texts.reduce((sum, text) => sum + text.length, indexes) / 3.5);
   const heavy = lines > 150 || tokens > 3500;
-  record(heavy ? 'WARN' : 'PASS', 'orçamento', 'Contexto fixo: ' + lines + ' linhas (~' + tokens + ' tokens com índices).', heavy ? 'Mova detalhes para rules com paths: ou skills.' : '');
+  record(heavy ? 'WARN' : 'PASS', 'orçamento', label + ': ' + lines + ' linhas (~' + tokens + ' tokens com índices).', heavy ? 'Mova detalhes para rules com paths: ou skills.' : '');
 }
 
 /** Caminhos e scripts citados para o agente precisam existir: instrução quebrada vira alucinação. */
 function checkReferences() {
-  const docs = ['AGENTS.md', 'CLAUDE.md', ...walkFiles(ROOT, 'docs'), ...walkFiles(ROOT, '.claude')].filter((f) => f.endsWith('.md') && has(f));
+  const own = ['AGENTS.md', 'CLAUDE.md'];
+  const docs = [...own, ...(KIT ? APP_INSTRUCTIONS : []), ...walkFiles(ROOT, 'docs'), ...walkFiles(ROOT, '.claude')].filter((f) => f.endsWith('.md') && has(f));
   const broken = new Set();
   // No kit, os templates vivem em config/ (ex.: config/github/workflows) e vão para a posição final na instalação.
   const exists = (path) => has(path) || has('config/' + path.replace(/^\./, ''));
+  const folders = 'docs|scripts|tests|\\.claude|\\.github|\\.devcontainer|\\.husky';
   const commands = new Map();
   for (const doc of docs) {
     const text = read(doc);
-    for (const [, path] of text.matchAll(/[`@]((?:docs|scripts|tests|\.claude|\.github|\.devcontainer|\.husky)\/[\w./-]*\w)/g)) {
+    const roots = KIT && own.includes(doc) ? folders + '|kit|config|evals|fixtures' : folders;
+    for (const [, path] of text.matchAll(new RegExp('[`@]((?:' + roots + ')/[\\w./-]*\\w)', 'g'))) {
       if (!/NNN|settings\.local/.test(path) && !exists(path)) broken.add(doc + ' cita ' + path + ', que não existe.');
     }
-    for (const [, name] of text.matchAll(/npm run ([\w:-]*\w)/g)) commands.set(name, doc);
+    for (const [, name] of text.matchAll(/npm run ([\w:-]*\w)/g)) commands.set((KIT && !own.includes(doc) ? 'config/package.scripts.json' : 'package.json') + ' ' + name, doc);
   }
   report('referências', 'Caminhos citados na documentação existem.', [...broken]);
 
   if (!has('package.json')) return;
-  const { data: pkg, error } = strictJson('package.json');
-  if (error) return record('FAIL', 'package.json', error);
-  const missing = [...commands].filter(([name]) => !pkg.scripts?.[name]);
-  report('package.json', 'Todos os scripts citados para o agente existem.', missing.map(([name, doc]) => 'script ' + name + ' ausente (citado em ' + doc + ').'), 'Reinstale os scripts do kit.');
+  const missing = [];
+  for (const file of KIT ? ['package.json', 'config/package.scripts.json'] : ['package.json']) {
+    const { data: pkg, error } = strictJson(file);
+    if (error) return record('FAIL', 'package.json', file + ': ' + error);
+    for (const [key, doc] of commands) {
+      const [owner, name] = key.split(' ');
+      if (owner === file && !pkg.scripts?.[name]) missing.push('script ' + name + ' ausente em ' + file + ' (citado em ' + doc + ').');
+    }
+  }
+  report('package.json', 'Todos os scripts citados para o agente existem.', missing, KIT ? 'Corrija o documento ou o script.' : 'Reinstale os scripts do kit.');
 }
 
 // --------------------------------------------------------------------------------------------------- projeto
 
 function checkProject() {
-  if (!has('package.json')) {
-    return record('WARN', 'projeto', 'Sem package.json na raiz (modo kit).', 'Instale em um app Angular com kit/install.mjs.');
-  }
+  if (KIT) return record('PASS', 'projeto', 'Repositório do kit: as checagens de app não se aplicam.');
+  if (!has('package.json')) return record('WARN', 'projeto', 'Sem package.json na raiz.', 'Rode na raiz de um app Angular com o harness instalado.');
   if (has('tsconfig.json')) {
     const { compilerOptions: ts = {}, angularCompilerOptions: ng = {} } = readJsonc(at('tsconfig.json'));
     report('tsconfig', 'TypeScript e templates em modo estrito.', [
@@ -234,7 +246,8 @@ function checkProject() {
 function checkPlaceholders() {
   const pending = [];
   if (has('.github/CODEOWNERS') && /@(?:frontend-leads|design-qa)\b/.test(read('.github/CODEOWNERS'))) pending.push('.github/CODEOWNERS ainda usa times de exemplo: a proteção não vale até trocar.');
-  if (has('docs/ai-data-policy.md') && read('docs/ai-data-policy.md').includes('<definir>')) pending.push('docs/ai-data-policy.md sem dono definido.');
+  // No kit, a política é um modelo: quem define o dono é cada projeto.
+  if (!KIT && has('docs/ai-data-policy.md') && read('docs/ai-data-policy.md').includes('<definir>')) pending.push('docs/ai-data-policy.md sem dono definido.');
   report('pendências', 'Nenhum placeholder de adoção.', pending, '', 'WARN');
 }
 
