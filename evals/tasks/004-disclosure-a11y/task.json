@@ -1,0 +1,6 @@
+{
+  "prompt": "Uma pessoa que usa leitor de tela relatou dois problemas no componente src/app/shared/details-toggle.ts: o controle \"Ver detalhes\" não anuncia se está aberto ou fechado, e a barra de espaço não o aciona. Corrija e cubra com testes.",
+  "maxBudgetUsd": 1,
+  "failsAtStart": ["specs ocultos"],
+  "mustChange": ["src/app/shared/details-toggle.spec.ts"]
+}

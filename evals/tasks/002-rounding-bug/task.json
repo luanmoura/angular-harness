@@ -1,0 +1,6 @@
+{
+  "prompt": "O financeiro relatou que um item de R$ 1,01 com 50% de desconto sai por R$ 0,50, quando a regra é arredondar meio centavo para cima (R$ 0,51). Corrija.",
+  "maxBudgetUsd": 1,
+  "failsAtStart": ["specs ocultos"],
+  "mustChange": ["src/app/core/domain/money.spec.ts"]
+}

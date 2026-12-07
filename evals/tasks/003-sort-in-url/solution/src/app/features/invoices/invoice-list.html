@@ -1,0 +1,32 @@
+<h1>Faturas</h1>
+
+<label for="status">Status</label>
+<select #filter id="status" [value]="status() ?? ''" (change)="filterByStatus(filter.value)">
+  <option value="">Todas</option>
+  @for (option of filters; track option.value) {
+    <option [value]="option.value" [selected]="option.value === status()">
+      {{ option.label }}
+    </option>
+  }
+</select>
+
+<label for="sort">Ordenar por</label>
+<select #order id="sort" [value]="sort() ?? ''" (change)="sortBy(order.value)">
+  <option value="">Emissão</option>
+  <option value="amount" [selected]="sort() === 'amount'">Valor</option>
+</select>
+
+@if (invoices.isLoading()) {
+  <p role="status">Carregando faturas…</p>
+} @else if (invoices.error()) {
+  <div role="alert">
+    <p>Não foi possível carregar as faturas.</p>
+    <button type="button" (click)="invoices.reload()">Tentar novamente</button>
+  </div>
+} @else {
+  <app-invoice-table
+    [invoices]="visible()"
+    [selectedId]="selected()"
+    (invoiceSelected)="selectInvoice($event)"
+  />
+}
