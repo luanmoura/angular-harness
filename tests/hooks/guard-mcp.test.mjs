@@ -60,6 +60,7 @@ table('não atrapalha leitura nem ferramentas sem efeito externo', 'pass', [
   ['mcp__github__list_pull_requests', { labels: ['assertions-approved'] }],
   ['mcp__github__pull_request_read', { method: 'get_reviews' }],
   ['mcp__github__search_code', { q: 'merge' }],
+  ['mcp__gitlab__get_merge_request', { iid: 1 }],
   ['mcp__plugin_github_github__issue_read', { issue_number: 3 }],
   ['mcp__angular-cli__search_documentation', { query: 'signals' }],
   ['mcp__angular-cli__list_projects', {}],

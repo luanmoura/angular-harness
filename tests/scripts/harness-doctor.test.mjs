@@ -35,6 +35,9 @@ test('cada controle desligado vira FAIL', async (t) => {
   const cases = {
     'hooks removidos do settings': [editSettings((s) => delete s.hooks), /hooks/],
     'guard sem PowerShell': [editSettings((s) => (s.hooks.PreToolUse[0].matcher = 'Edit|Write|Bash')), /PowerShell/],
+    'guard sem MCP': [editSettings((s) => s.hooks.PreToolUse.splice(1, 1)), /guard-pretool.*MCP/],
+    'guard de MCP com matcher que não casa': [editSettings((s) => (s.hooks.PreToolUse[1].matcher = 'mcp__')), /guard-pretool.*MCP/],
+    'guard de MCP que não bloqueia ao falhar': [editSettings((s) => delete s.hooks.PreToolUse[1].hooks[0].onFailure), /onFailure/],
     'Stop hook removido': [editSettings((s) => delete s.hooks.Stop), /stop-verify/],
     'deny de segredos removido': [editSettings((s) => (s.permissions.deny = [])), /\.env/],
     'sandbox desligado': [editSettings((s) => (s.sandbox.enabled = false)), /sandbox/],

@@ -5,6 +5,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { describeMcp } from './mcp.mjs';
 import { classify, globsSecret, isInside, isSecret, isSpec, locate, projectRoot } from './paths.mjs';
 import { parseShell } from './shell.mjs';
 import { unwaivedAxeBypasses, weakenings } from './spec-analysis.mjs';
@@ -34,8 +35,19 @@ export function evaluate(event, options = {}) {
     case 'NotebookEdit':
       return evaluateFile(event.tool_name, input, ctx);
     default:
-      return null;
+      return /^mcp__/.test(event.tool_name ?? '') ? evaluateMcp(event.tool_name, input, ctx) : null;
   }
+}
+
+/** Servidores MCP rodam fora do sandbox: o que o guard nega pelo shell também não passa por eles. */
+function evaluateMcp(name, input, ctx) {
+  const call = describeMcp(name, input);
+  return strictest([
+    call.approvesSpecs ? deny('Só uma pessoa aplica a label assertions-approved, depois de ler os specs.') : null,
+    call.approvesPull ? deny('Aprovar PR é ação exclusivamente humana.') : null,
+    ...call.paths.flatMap((path) => [inspectRead(path), call.writes ? inspectWrite(path, ctx) : null]),
+    call.external ? ask(call.label + ' tem efeito fora desta máquina ou sem volta. Exige aprovação humana.') : null,
+  ]);
 }
 
 // ---------------------------------------------------------------------------------------------- arquivos

@@ -58,10 +58,14 @@ function checkSettings() {
     else {
       const uncovered = tools.filter((tool) => hook.matcher && hook.matcher !== '*' && !new RegExp('^(?:' + hook.matcher + ')$').test(tool));
       if (uncovered.length) problems.push(script + ' não cobre: ' + uncovered.join(', ') + '.');
-      if (event === 'PreToolUse' && hook.onFailure !== 'block') problems.push(script + ' sem onFailure: "block": se o hook quebrar, a ação passa.');
     }
     if (!has('.claude/hooks/' + script)) problems.push('.claude/hooks/' + script + ' não existe.');
   }
+  const guards = wired('PreToolUse').filter((h) => h.command.includes('guard-pretool.mjs'));
+  // Só com letras, dígitos, _, -, vírgula e | o matcher é nome exato: "mcp__" não casa com ferramenta nenhuma.
+  const coversMcp = ({ matcher }) => matcher === '' || matcher === '*' || (/[^\w\s,|-]/.test(matcher) && new RegExp(matcher).test('mcp__servidor__ferramenta'));
+  if (guards.length && !guards.some(coversMcp)) problems.push('guard-pretool.mjs não cobre ferramentas MCP (matcher "^mcp__.*").');
+  if (guards.some((h) => h.onFailure !== 'block')) problems.push('guard-pretool.mjs sem onFailure: "block": se o hook quebrar, a ação passa.');
   report('hooks', 'Os 4 hooks existem e estão ligados às ferramentas certas.', problems, 'Restaure o bloco hooks de .claude/settings.json.');
 
   const deny = settings.permissions?.deny ?? [];

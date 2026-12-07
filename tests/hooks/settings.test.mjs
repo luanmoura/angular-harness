@@ -27,6 +27,17 @@ test('guard-pretool cobre todas as ferramentas que escrevem ou executam', () => 
   assert.equal(guard.onFailure, 'block');
 });
 
+test('guard-pretool cobre as ferramentas de qualquer servidor MCP', () => {
+  const covers = (tool) => wired('PreToolUse').filter((h) => h.command.includes('guard-pretool.mjs') && new RegExp(h.matcher).test(tool));
+  for (const tool of ['mcp__github__merge_pull_request', 'mcp__plugin_github_github__issue_write', 'mcp__68b2bec9-ca83__execute_sql']) {
+    // Com caracteres além de letras, dígitos, _, -, vírgula e |, o Claude Code trata o matcher como regex; "mcp__" sozinho não casaria.
+    const hooks = covers(tool).filter((h) => /[^\w\s,|-]/.test(h.matcher));
+    assert.equal(hooks.length, 1, tool);
+    assert.equal(hooks[0].onFailure, 'block');
+  }
+  assert.equal(covers('Read').length, 0);
+});
+
 test('demais hooks estão ligados aos eventos certos', () => {
   assert.ok(wired('PostToolUse').some((h) => h.command.includes('lint-file.mjs')));
   assert.ok(wired('SessionStart').some((h) => h.command.includes('session-baseline.mjs')));

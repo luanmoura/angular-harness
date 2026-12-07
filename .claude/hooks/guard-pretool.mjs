@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// PreToolUse (Edit|Write|NotebookEdit|Bash|PowerShell): aplica a política de lib/policy.mjs.
+// PreToolUse (Edit|Write|NotebookEdit|Bash|PowerShell e ferramentas MCP): aplica a política de lib/policy.mjs.
 // Contrato: decisão (deny/ask) em JSON no stdout com exit 0; sem saída = segue o fluxo normal de permissões.
 // Falha fechado: evento ilegível, biblioteca quebrada ou erro interno bloqueia com exit 2.
 
