@@ -1,0 +1,55 @@
+name: Kit
+
+# CI do próprio kit. Não é instalado nos projetos: os workflows deles estão em config/github/workflows.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: kit-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  suites:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Hooks, scripts, instalador e evals
+        run: node --test "tests/**/*.test.mjs" "kit/tests/*.test.mjs"
+      - name: Doctor
+        run: node scripts/harness-doctor.mjs --skip-tests
+
+  gates:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      HARNESS_WORKSPACE: ${{ github.workspace }}/../harness-workspace
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: App de referência passa e as violações são barradas
+        run: node --test kit/e2e/gates.test.mjs
+      - name: Tarefas de eval são válidas (sem chamar o modelo)
+        run: node evals/run.mjs --validate

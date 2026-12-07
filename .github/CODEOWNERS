@@ -1,0 +1,52 @@
+# Arquivos que definem ou executam os gates: só mudam com aprovação de quem responde por eles.
+# Substitua @frontend-leads e @design-qa pelos times reais. Com times inexistentes o GitHub ignora a linha
+# e a proteção não vale (npm run harness:doctor avisa). Exige "Require review from Code Owners" na branch protection.
+
+# Agente e processo
+/.claude/                               @frontend-leads
+/AGENTS.md                              @frontend-leads
+/CLAUDE.md                              @frontend-leads
+/.mcp.json                              @frontend-leads
+/.github/                               @frontend-leads
+/.husky/                                @frontend-leads
+/.devcontainer/                         @frontend-leads
+/scripts/                               @frontend-leads
+/tests/                                 @frontend-leads
+/docs/adr/                              @frontend-leads
+/docs/threat-model.md                   @frontend-leads
+/docs/ai-data-policy.md                 @frontend-leads
+
+# Configuração dos gates
+package.json                            @frontend-leads
+package-lock.json                       @frontend-leads
+.npmrc                                  @frontend-leads
+angular.json                            @frontend-leads
+tsconfig*.json                          @frontend-leads
+/eslint/                                @frontend-leads
+eslint.config.*                         @frontend-leads
+eslint-suppressions.json                @frontend-leads
+stylelint.config.*                      @frontend-leads
+.prettierrc*                            @frontend-leads
+.prettierignore                         @frontend-leads
+vitest*.config.*                        @frontend-leads
+playwright.config.*                     @frontend-leads
+stryker.config.*                        @frontend-leads
+.lighthouserc.*                         @frontend-leads
+style-dictionary.config.mjs             @frontend-leads
+proxy.conf.*                            @frontend-leads
+.vscode/                                @frontend-leads
+.gitmodules                             @frontend-leads
+.gitattributes                          @frontend-leads
+.gitleaksignore                         @frontend-leads
+.gitleaks.toml                          @frontend-leads
+
+# Código sensível
+/src/index.html                         @frontend-leads
+/src/app/**/auth/                       @frontend-leads
+/src/environments/environment.prod*.ts  @frontend-leads
+*.acceptance.spec.ts                    @frontend-leads
+
+# Design system e baselines visuais
+/tokens/                                @design-qa
+**/__screenshots__/                     @design-qa
+**/*-snapshots/                         @design-qa

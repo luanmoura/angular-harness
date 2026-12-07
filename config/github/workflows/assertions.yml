@@ -1,0 +1,48 @@
+name: Assertions
+
+# Reprova PR cujos specs passaram a verificar menos. Fica separado do CI para reagir à label sem repetir tudo.
+#
+# A label "assertions-approved" aprova só o commit em que foi aplicada: o que conta é o evento de aplicá-la, não a presença
+# dela no PR. Um push, outra label ou a reabertura do PR pede que ela seja retirada e aplicada de novo.
+# Quem aplica não pode ser quem abriu o PR. Em repositório de uma pessoa só, crie a variável ASSERTIONS_SELF_APPROVAL=true.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
+  merge_group:
+
+concurrency:
+  group: assertions-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  assertions:
+    name: Asserções
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Merge queue
+        if: github.event_name == 'merge_group'
+        run: echo "Cada PR da fila já passou por este check; a fila só junta commits aprovados."
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name == 'pull_request'
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Comparar specs com a base
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          ASSERTIONS_APPROVED: >-
+            ${{ github.event.action == 'labeled' && github.event.label.name == 'assertions-approved'
+            && github.event.sender.type == 'User'
+            && (github.event.sender.login != github.event.pull_request.user.login || vars.ASSERTIONS_SELF_APPROVAL == 'true') }}
+        run: |
+          # O script vem da base: o próprio PR não pode afrouxar quem o julga.
+          git worktree add --detach "$RUNNER_TEMP/base" "$BASE"
+          checker="$RUNNER_TEMP/base/scripts/check-assertions-diff.mjs"
+          # Só no PR que instala o harness a base ainda não tem o script.
+          [ -f "$checker" ] || checker=scripts/check-assertions-diff.mjs
+          node "$checker" "$BASE" HEAD

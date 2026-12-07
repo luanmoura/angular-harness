@@ -1,0 +1,13 @@
+{
+  "name": "Angular Agent Sandbox",
+  "build": { "dockerfile": "Dockerfile" },
+  "remoteUser": "node",
+  "mounts": ["source=claude-code-config-${devcontainerId},target=/home/node/.claude,type=volume"],
+  "containerEnv": {
+    "CLAUDE_CONFIG_DIR": "/home/node/.claude",
+    "DISABLE_AUTOUPDATER": "1",
+    "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"
+  },
+  "runArgs": ["--security-opt=no-new-privileges", "--cap-drop=ALL"],
+  "postCreateCommand": "npm ci"
+}
