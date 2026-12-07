@@ -32,9 +32,12 @@ describe('TelemetryErrorHandler PII scrubber', () => {
     expect(scrubPii(url)).toBe(url.replace('SEGREDO', '[REDACTED]'));
   });
 
-  it.each(['/x?page=2&sort=code', '/x?zipcode=01310', '/x?keyword=nota', '/x?author=ana'])('preserva o parâmetro comum: %s', (url) => {
-    expect(scrubPii(url)).toBe(url);
-  });
+  it.each(['/x?page=2&sort=code', '/x?zipcode=01310', '/x?keyword=nota', '/x?author=ana'])(
+    'preserva o parâmetro comum: %s',
+    (url) => {
+      expect(scrubPii(url)).toBe(url);
+    },
+  );
 
   it('normaliza IDs numéricos e UUIDs de rota para evitar alta cardinalidade e vazamento', () => {
     expect(normalizeRoute('/orders/98421/items/550e8400-e29b-41d4-a716-446655440000')).toBe(

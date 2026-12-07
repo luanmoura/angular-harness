@@ -240,6 +240,37 @@ test('Stylelint barra valores crus e tokens primitivos, e aceita os semânticos'
   }
 });
 
+// -------------------------------------------------------------------------------------------- código gerado
+
+test('código gerado fica fora do lint em qualquer projeto; o mesmo código fora de src/gen reprova', async (t) => {
+  const bad = {
+    'lint:ts': ['api.ts', 'export const parse = (value: any): string => String(value);\n'],
+    'lint:css': ['api.css', '.probe {\n  color: #ff0000;\n}\n'],
+    'format:check': ['api.ts', 'export const a   = 1\n'],
+  };
+  // O format:check também lê este arquivo: ele precisa estar no formato do Prettier.
+  const tsconfig = `{
+  "extends": "../../tsconfig.json",
+  "files": [],
+  "include": ["src/**/*.ts"],
+  "references": []
+}
+`;
+  const support = { 'projects/admin/tsconfig.json': tsconfig };
+  for (const [script, [file, content]] of Object.entries(bad)) {
+    for (const root of ['src/', 'projects/admin/src/']) {
+      const run = (folder) => withFiles(dir, { ...support, [root + folder + file]: content }, () => gate(script));
+      await t.test(script + ': ' + root + 'gen/', () => {
+        const generated = run('gen/');
+        assert.equal(generated.status, 0, output(generated));
+        const handwritten = run('app/');
+        assert.notEqual(handwritten.status, 0, 'o controle precisa reprovar');
+        assert.match(output(handwritten), /api\.(ts|css)/);
+      });
+    }
+  }
+});
+
 // ---------------------------------------------------------------------------------------------- demais gates
 
 const INVALID = {
