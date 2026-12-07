@@ -1,0 +1,58 @@
+// Utilitários compartilhados pelas suítes (zero dependências externas).
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+export const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+export const HOOKS_DIR = join(REPO_ROOT, '.claude', 'hooks');
+
+export function runHook(hookFile, payload, env = {}) {
+  return spawnSync(process.execPath, [join(HOOKS_DIR, hookFile)], {
+    input: typeof payload === 'string' ? payload : JSON.stringify(payload),
+    encoding: 'utf8',
+    env: { ...process.env, CLAUDE_PROJECT_DIR: REPO_ROOT, ...env },
+  });
+}
+
+export function runNode(script, args = [], options = {}) {
+  return spawnSync(process.execPath, [join(REPO_ROOT, script), ...args], { encoding: 'utf8', ...options });
+}
+
+export function writeFiles(dir, files) {
+  for (const [name, content] of Object.entries(files)) {
+    const full = join(dir, name);
+    mkdirSync(dirname(full), { recursive: true });
+    writeFileSync(full, typeof content === 'string' ? content : JSON.stringify(content, null, 2));
+  }
+}
+
+/** Cria um diretório temporário com os arquivos dados e o remove ao fim do teste. */
+export function tempProject(t, files = {}) {
+  const dir = mkdtempSync(join(tmpdir(), 'harness-test-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 3 }));
+  writeFiles(dir, files);
+  return dir;
+}
+
+const GIT_FLAGS = [
+  '-c', 'user.name=teste',
+  '-c', 'user.email=teste@example.invalid',
+  '-c', 'core.autocrlf=false',
+  '-c', 'commit.gpgsign=false',
+];
+
+export function git(cwd, ...args) {
+  const run = spawnSync('git', [...GIT_FLAGS, ...args], { cwd, encoding: 'utf8' });
+  if (run.status !== 0) throw new Error('git ' + args.join(' ') + ' falhou: ' + run.stderr);
+  return run.stdout;
+}
+
+export function gitProject(t, files) {
+  const dir = tempProject(t, files);
+  git(dir, 'init', '-q', '-b', 'main');
+  git(dir, 'add', '-A');
+  git(dir, 'commit', '-qm', 'base');
+  return dir;
+}

@@ -1,0 +1,76 @@
+// Contrato de .claude/settings.json: os controles existem E estão ligados.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { REPO_ROOT } from '../helpers.mjs';
+
+const json = (file) => JSON.parse(readFileSync(join(REPO_ROOT, file), 'utf8'));
+const settings = json('.claude/settings.json');
+
+const wired = (event) =>
+  (settings.hooks?.[event] ?? []).flatMap((group) => group.hooks.map((hook) => ({ ...hook, matcher: group.matcher ?? '' })));
+
+test('sandbox é obrigatório e sem válvula de escape', () => {
+  assert.equal(settings.sandbox.enabled, true);
+  assert.equal(settings.sandbox.failIfUnavailable, true);
+  assert.equal(settings.sandbox.allowUnsandboxedCommands, false);
+  assert.ok(settings.sandbox.filesystem.denyRead.includes('~/'));
+});
+
+test('guard-pretool cobre todas as ferramentas que escrevem ou executam', () => {
+  const guard = wired('PreToolUse').find((h) => h.command.includes('guard-pretool.mjs'));
+  assert.ok(guard, 'guard-pretool não está ligado');
+  for (const tool of ['Edit', 'Write', 'NotebookEdit', 'Bash', 'PowerShell']) {
+    assert.match(tool, new RegExp('^(?:' + guard.matcher + ')$'));
+  }
+  assert.equal(guard.onFailure, 'block');
+});
+
+test('demais hooks estão ligados aos eventos certos', () => {
+  assert.ok(wired('PostToolUse').some((h) => h.command.includes('lint-file.mjs')));
+  assert.ok(wired('SessionStart').some((h) => h.command.includes('session-baseline.mjs')));
+  assert.ok(wired('Stop').some((h) => h.command.includes('stop-verify.mjs')));
+});
+
+test('todo script de hook referenciado existe', () => {
+  for (const event of Object.keys(settings.hooks)) {
+    for (const { command } of wired(event)) {
+      const file = /\.claude\/hooks\/[\w.-]+/.exec(command)?.[0];
+      assert.ok(file && existsSync(join(REPO_ROOT, file)), command);
+    }
+  }
+});
+
+test('segredos são negados em qualquer profundidade, com exceção de .env.example', () => {
+  const { deny } = settings.permissions;
+  for (const rule of ['Read(**/.env)', 'Read(**/.env.*)', 'Read(**/*.pem)', 'Read(**/*.key)', 'Read(**/secrets/**)', 'Read(~/.ssh/**)']) {
+    assert.ok(deny.includes(rule), rule);
+  }
+  assert.ok(deny.indexOf('Read(!.env.example)') > deny.indexOf('Read(**/.env.*)'), 'a exceção precisa vir depois do bloqueio');
+});
+
+test('a ferramenta Read não alcança credenciais do usuário: denyRead do sandbox só vale para comandos de shell', () => {
+  const rules = [
+    '~/.aws/**', '~/.ssh/**', '~/.gnupg/**', '~/.kube/**', '~/.azure/**', '~/.config/gh/**', '~/.config/gcloud/**',
+    '~/.docker/config.json', '~/.npmrc', '~/.netrc', '~/.git-credentials', '~/.claude/.credentials.json',
+    '**/*.p12', '**/*.pfx', '**/*.keystore', '**/*.jks',
+  ];
+  for (const rule of rules) assert.ok(settings.permissions.deny.includes('Read(' + rule + ')'), rule);
+});
+
+test('o hook do pr-reviewer bloqueia quando ele próprio falha', () => {
+  const agent = readFileSync(join(REPO_ROOT, '.claude/agents/pr-reviewer.md'), 'utf8');
+  assert.match(agent, /readonly-git\.mjs[^\n]*\n\s+timeout: \d+\r?\n\s+onFailure: block\r?\n/);
+});
+
+test('allowlist não aprova automaticamente comandos que aceitam configuração arbitrária', () => {
+  for (const rule of settings.permissions.allow) assert.doesNotMatch(rule, /npx (?:eslint|stylelint|ng) \*|npm run \*|node \*/);
+});
+
+test('.mcp.json fixa a versão exata de cada servidor', () => {
+  for (const [name, server] of Object.entries(json('.mcp.json').mcpServers)) {
+    const pkg = server.args.find((a) => /^@?[\w-]+(?:\/[\w-]+)?(?:@|$)/.test(a) && !a.startsWith('-'));
+    assert.match(pkg, /@\d+\.\d+\.\d+$/, name);
+  }
+});

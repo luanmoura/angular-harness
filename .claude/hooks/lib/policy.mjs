@@ -1,0 +1,508 @@
+// Política do guard-pretool: recebe o evento PreToolUse e devolve { decision: 'deny' | 'ask', reason } ou null.
+// Alcance: reduz acidentes e atalhos comuns. NÃO é fronteira de segurança — código executado por um script
+// (inclusive testes) não é visível aqui. As barreiras reais são o sandbox do SO e o CI (docs/adr/0003).
+
+import { existsSync, readFileSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { classify, globsSecret, isInside, isSecret, isSpec, locate } from './paths.mjs';
+import { parseShell } from './shell.mjs';
+import { unwaivedAxeBypasses, weakenings } from './spec-analysis.mjs';
+
+const deny = (reason) => ({ decision: 'deny', reason });
+const ask = (reason) => ({ decision: 'ask', reason });
+
+/** A decisão mais restritiva vence. */
+function strictest(findings) {
+  const list = findings.filter(Boolean);
+  return list.find((f) => f.decision === 'deny') ?? list[0] ?? null;
+}
+
+export function evaluate(event, options = {}) {
+  const root = resolve(options.root ?? event.cwd ?? process.cwd());
+  const ctx = { root, cwd: event.cwd && isInside(resolve(event.cwd), root) ? resolve(event.cwd) : root, home: homedir() };
+  const input = event.tool_input ?? {};
+
+  switch (event.tool_name) {
+    case 'Bash':
+      return evaluateShell(String(input.command ?? ''), 'bash', ctx);
+    case 'PowerShell':
+      return evaluateShell(String(input.command ?? ''), 'powershell', ctx);
+    case 'Edit':
+    case 'Write':
+    case 'NotebookEdit':
+      return evaluateFile(event.tool_name, input, ctx);
+    default:
+      return null;
+  }
+}
+
+// ---------------------------------------------------------------------------------------------- arquivos
+
+function evaluateFile(tool, input, ctx) {
+  const raw = input.file_path ?? input.notebook_path;
+  if (typeof raw !== 'string' || raw === '') throw new TypeError('caminho de arquivo ausente ou inválido em ' + tool);
+
+  const { abs, real, rels, outside } = locate(raw, ctx);
+  if (outside) {
+    return isClaudeWorkspace(abs, ctx) && isClaudeWorkspace(real, ctx) ? null : deny('Edição fora do diretório do projeto é proibida: ' + raw);
+  }
+
+  const protectedPath = strictest(rels.map(classify));
+  if (protectedPath) return protectedPath;
+
+  const file = rels[0];
+  const current = existsSync(abs) ? readFileSync(abs, 'utf8') : '';
+  const [before, after] = contents(tool, input, current);
+
+  if (/\.characterization\.spec\.ts$/i.test(file) && current) {
+    return ask(file + ' é teste de caracterização de legado. Confirme que este PR é FUNCIONAL (mudança intencional de comportamento).');
+  }
+  return strictest([isSpec(file) ? inspectSpec(file, before, after) : null, inspectCode(file, before, after)]);
+}
+
+/** Diretórios que o próprio Claude Code usa fora do projeto: planos, memória e scratchpad. */
+function isClaudeWorkspace(abs, { home }) {
+  const config = process.env.CLAUDE_CONFIG_DIR || join(home, '.claude');
+  if (isInside(abs, join(config, 'plans')) || isInside(abs, join(tmpdir(), 'claude')) || isInside(abs, '/tmp/claude')) return true;
+  return isInside(abs, join(config, 'projects')) && /[\\/]projects[\\/][^\\/]+[\\/]memory[\\/]/.test(abs);
+}
+
+function contents(tool, input, current) {
+  if (tool !== 'Edit') return [current, String(input.content ?? input.new_source ?? '')];
+  const from = String(input.old_string ?? '');
+  const to = String(input.new_string ?? '');
+  const source = current.includes(from) ? from : from.replaceAll('\n', '\r\n');
+  if (from === '' || !current.includes(source)) return [from, to];
+  return [current, input.replace_all ? current.replaceAll(source, () => to) : current.replace(source, () => to)];
+}
+
+function inspectSpec(file, before, after) {
+  const reasons = weakenings(before, after);
+  if (unwaivedAxeBypasses(after).length > unwaivedAxeBypasses(before).length) {
+    reasons.push('adiciona exceção de axe sem "// a11y-waiver: #<issue>"');
+  }
+  return reasons.length ? ask('Esta edição em ' + file + ' ' + reasons.join('; ') + '. Confirme que é intencional.') : null;
+}
+
+const SUPPRESSIONS = /\b(?:eslint|stylelint)-disable|@ts-(?:ignore|nocheck|expect-error)|\bStryker disable|\b(?:istanbul|v8|c8) ignore/g;
+const HIGH_RISK = [
+  [/\bbypassSecurityTrust\w+\s*\(/g, 'bypassSecurityTrust* (XSS)'],
+  [/\beval\s*\(|\bnew\s+Function\s*\(/g, 'eval()/new Function() (quebra CSP e abre XSS)'],
+  [/(?:local|session)Storage(?:\.setItem\s*\(\s*|\s*\[\s*|\s*\.\s*)[^;\n]{0,60}?(?:token|jwt|auth|secret|password|senha)/gi, 'credencial em Web Storage'],
+  [/unsafe-(?:inline|eval)/g, 'diretiva CSP insegura'],
+];
+
+function inspectCode(file, before, after) {
+  const grows = (re) => (after.match(re) ?? []).length > (before.match(re) ?? []).length;
+  if (/\.(?:[cm]?[jt]s|html|css|scss)$/i.test(file) && grows(SUPPRESSIONS)) {
+    return ask('Esta edição adiciona uma supressão de verificação em ' + file + '. Corrija a causa ou confirme.');
+  }
+  if (/\.(?:ts|html)$/i.test(file) && !isSpec(file)) {
+    const risk = HIGH_RISK.find(([re]) => grows(re));
+    if (risk) return ask('Alerta de segurança em ' + file + ': ' + risk[1] + '. Confirme explicitamente.');
+  }
+  return null;
+}
+
+// ------------------------------------------------------------------------------------------------- shell
+
+const KEYWORDS = new Set(['then', 'do', 'else', 'elif', 'if', 'while', 'until', '{', '}', '!', 'time', '&', '.']);
+/** Programas que executam outro programa, com as opções que consomem o argumento seguinte. */
+const WRAPPERS = {
+  sudo: ['-u', '-g', '-h', '-p'],
+  env: ['-u', '-C', '-S'],
+  command: [],
+  builtin: [],
+  exec: ['-a'],
+  nohup: [],
+  nice: ['-n'],
+  timeout: ['-s', '-k'],
+  stdbuf: ['-i', '-o', '-e'],
+  xargs: ['-n', '-I', '-P', '-L', '-d', '-s', '-a', '-E'],
+};
+/** Baixam e executam um pacote se ele não estiver no projeto. */
+const PACKAGE_RUNNERS = new Set(['npx', 'pnpx', 'bunx']);
+const PACKAGE_MANAGERS = new Set(['npm', 'pnpm', 'yarn', 'bun']);
+/** Executáveis que o harness instala: rodá-los por npx não baixa nada. */
+const PROJECT_TOOLS = new Set(['ng', 'ngc', 'tsc', 'eslint', 'stylelint', 'prettier', 'vitest', 'playwright', 'stryker', 'husky', 'lint-staged', 'lhci']);
+const SHELLS = new Set(['bash', 'sh', 'zsh', 'dash', 'ksh']);
+const POWERSHELLS = new Set(['powershell', 'pwsh']);
+const INTERPRETERS = new Set(['node', 'deno', 'bun', 'tsx', 'python', 'python3', 'py', 'perl', 'ruby', 'php']);
+const TEXT_ONLY = new Set(['echo', 'printf', 'write-output', 'write-host']);
+
+const commandName = (arg) => arg.replaceAll('\\', '/').split('/').pop().toLowerCase().replace(/\.(?:exe|cmd|bat|ps1)$/, '');
+const isFlag = (arg) => arg.startsWith('-') && arg !== '-';
+const operands = (args) => args.filter((a) => !isFlag(a));
+
+/** Verdadeiro se a opção curta aparece, inclusive agrupada (-anm). `valued` = letras que consomem o resto do grupo. */
+function hasShort(args, letters, valued = '') {
+  return args.some((arg) => {
+    if (!/^-[A-Za-z]/.test(arg)) return false;
+    for (const c of arg.slice(1)) {
+      if (letters.includes(c)) return true;
+      if (valued.includes(c)) return false;
+    }
+    return false;
+  });
+}
+const hasLong = (args, ...names) => args.some((a) => names.some((n) => a === n || a.startsWith(n + '=')));
+/** O Git aceita opções longas abreviadas: --no-verif, --forc. */
+const hasGitLong = (args, ...names) =>
+  args.some((a) => {
+    const option = a.split('=')[0];
+    return option.length > 3 && option.startsWith('--') && names.some((n) => n.startsWith(option));
+  });
+
+const DOTNET_IO = /\[(?:System\.)?IO\.(?:File|FileInfo|FileStream|StreamReader|StreamWriter|Directory)\]/i;
+
+function evaluateShell(command, dialect, ctx, depth = 0) {
+  if (depth > 5) return ask('Comando com aninhamento profundo demais para analisar.');
+  const findings = [];
+  const state = { ...ctx };
+  for (const parsed of parseShell(command, dialect)) findings.push(inspectCommand(parsed, dialect, state, depth));
+  if (dialect === 'powershell' && DOTNET_IO.test(command)) findings.push(inspectSnippet(command, /write|append|delete|move|copy|create|replace|open/i, ctx));
+  return strictest(findings);
+}
+
+function unwrap(argv) {
+  let args = [...argv];
+  const env = [];
+  for (;;) {
+    while (args.length && (KEYWORDS.has(args[0]) || /^\w+=/.test(args[0]))) {
+      const first = args.shift();
+      if (/^\w+=/.test(first)) env.push(first);
+    }
+    const valued = args.length ? WRAPPERS[commandName(args[0])] : undefined;
+    if (!valued) return { args, env };
+    const wrapper = commandName(args.shift());
+    while (args.length && isFlag(args[0])) {
+      const flag = args.shift();
+      if (valued.includes(flag)) args.shift();
+    }
+    if (wrapper === 'timeout') args.shift();
+  }
+}
+
+function inspectCommand(parsed, dialect, ctx, depth) {
+  const { args: full, env } = unwrap(parsed.argv);
+  const findings = [];
+  const line = parsed.argv.join(' ');
+
+  if (env.some((e) => /^HUSKY=0$/.test(e)) || /^(?:export|set|setx|declare(?: -x)?)\s+HUSKY[= ]0/.test(line) || /^\$env:HUSKY\s*=\s*0/i.test(line)) {
+    findings.push(deny('Desligar o Husky (HUSKY=0) é proibido. Corrija o problema apontado pelo hook.'));
+  }
+  for (const entry of env) findings.push(inspectRead(entry.slice(entry.indexOf('=') + 1)));
+  for (const { op, target } of parsed.redirects) findings.push(op === '>' ? inspectWrite(target, ctx) : inspectRead(target));
+  if (!full.length) return strictest(findings);
+
+  const name = commandName(full[0]);
+  const args = full.slice(1);
+
+  if (name === 'cd' || name === 'pushd' || name === 'set-location') {
+    const target = operands(args)[0];
+    if (target && !/[$*]/.test(target)) ctx.cwd = locate(target, ctx).abs;
+    return strictest(findings);
+  }
+
+  const launched = packageRunnerArgs(name, args);
+  if (launched) return strictest([...findings, inspectPackageRunner(launched, dialect, ctx, depth)]);
+
+  // Shell dentro de shell: analisa o comando interno.
+  const runsShell = SHELLS.has(name) || POWERSHELLS.has(name);
+  if (runsShell) {
+    const inner = POWERSHELLS.has(name) ? 'powershell' : 'bash';
+    if (args.some((a) => /^-(?:e|ec|enc\w*)$/i.test(a)) && inner === 'powershell') findings.push(ask('Comando PowerShell codificado não pode ser analisado.'));
+    const at = args.findIndex((a) => (inner === 'bash' ? /^-[a-z]*c$/.test(a) : /^-c(?:ommand)?$/i.test(a)));
+    if (at !== -1) findings.push(evaluateShell(inner === 'bash' ? (args[at + 1] ?? '') : args.slice(at + 1).join(' '), inner, ctx, depth + 1));
+    if (parsed.stdin) findings.push(evaluateShell(parsed.stdin, inner, ctx, depth + 1));
+  } else if (name === 'cmd') {
+    const at = args.findIndex((a) => /^\/[ck]$/i.test(a));
+    if (at !== -1) findings.push(evaluateShell(args.slice(at + 1).join(' '), 'bash', ctx, depth + 1));
+  } else if (name === 'eval' || name === 'invoke-expression' || name === 'iex') {
+    findings.push(evaluateShell(args.join(' '), dialect, ctx, depth + 1));
+  } else if (dialect === 'powershell' && ['start-process', 'saps', 'start'].includes(name)) {
+    findings.push(evaluateShell(startProcessCommand(args), dialect, ctx, depth + 1));
+  }
+
+  if (INTERPRETERS.has(name)) findings.push(inspectInlineCode(args, parsed.stdin, ctx));
+  if (name === 'git') findings.push(inspectGit(args, ctx));
+  if (name === 'gh') findings.push(inspectGitHub(args, parsed.stdin));
+  findings.push(inspectRemoval(name, args, dialect), inspectTooling(name, args), inspectPackageManager(name, args));
+  for (const target of writeTargets(name, args)) findings.push(inspectWrite(target, ctx));
+  if (!runsShell && !TEXT_ONLY.has(name)) for (const path of readCandidates(name, args)) findings.push(inspectRead(path));
+  return strictest(findings);
+}
+
+/** Argumentos a partir do pacote em `npx <pacote>`, `npm exec -- <pacote>`, `pnpm dlx <pacote>`...; null se não for o caso. */
+function packageRunnerArgs(name, args) {
+  if (PACKAGE_RUNNERS.has(name)) return args;
+  if (!PACKAGE_MANAGERS.has(name)) return null;
+  const [sub, ...rest] = withoutGlobalFlags(args);
+  return ['exec', 'x', 'dlx'].includes(sub) ? rest : null;
+}
+
+function inspectPackageRunner(argv, dialect, ctx, depth) {
+  if (depth > 5) return ask('Comando com aninhamento profundo demais para analisar.');
+  const args = [...argv];
+  let download = false;
+  let offline = false;
+  while (args.length && isFlag(args[0])) {
+    const flag = args.shift();
+    if (flag === '--') break;
+    if (flag === '-c' || flag === '--call') return evaluateShell(args.shift() ?? '', dialect, ctx, depth + 1);
+    if (flag.startsWith('--call=')) return evaluateShell(flag.slice('--call='.length), dialect, ctx, depth + 1);
+    if (flag === '-p' || flag === '--package') args.shift();
+    download ||= /^(?:-p|--package)(?:=|$)/.test(flag);
+    offline ||= flag === '--no' || flag === '--no-install';
+  }
+  if (!args.length) return null;
+  const [tool] = args;
+  const installed = !/.@/.test(tool) && (PROJECT_TOOLS.has(tool) || existsSync(join(ctx.root, 'node_modules/.bin', tool)));
+  return strictest([
+    inspectCommand({ argv: args, redirects: [], stdin: '' }, dialect, ctx, depth + 1),
+    download || !(installed || offline) ? ask('Este comando pode baixar e executar o pacote ' + tool + ', que não é do projeto. Exige aprovação humana.') : null,
+  ]);
+}
+
+/** Start-Process git -ArgumentList 'push','--force' -> "git push --force" */
+function startProcessCommand(argv) {
+  const args = [...argv];
+  const words = [];
+  while (args.length) {
+    const arg = args.shift();
+    if (/^-(?:win|wo|ve|cr|red|en)[a-z]*$/i.test(arg)) args.shift();
+    else if (!/^-(?:fi|ar|wa|no|pa|us|lo)[a-z]*$/i.test(arg)) words.push(arg.replaceAll(',', ' '));
+  }
+  return words.join(' ');
+}
+
+const GH_READS = new Set(['list', 'view', 'status', 'diff', 'checks', 'watch', 'download']);
+
+function inspectGitHub(argv, stdin) {
+  const args = [...argv];
+  while (args.length && isFlag(args[0])) if (['-R', '--repo'].includes(args.shift())) args.shift();
+  const [group, action] = operands(args);
+  if (group === undefined || ['search', 'help', 'version', 'completion'].includes(group)) return null;
+  if (group === 'auth' && (action === 'token' || hasLong(args, '--show-token') || (action === 'status' && hasShort(args, 't', 'h')))) {
+    return deny('Exibir o token do GitHub é proibido.');
+  }
+  if (group === 'api') {
+    const method = /(?:^|\s)(?:-X|--method)[ =]?(\w+)/.exec(args.join(' '))?.[1].toUpperCase();
+    const sends = hasShort(args, 'fF', 'XHqt') || hasLong(args, '--field', '--raw-field', '--input');
+    if (method === 'GET' || (!method && !sends && action !== 'graphql')) return null;
+  } else if (GH_READS.has(action)) return null;
+
+  if ([...args, stdin].join('\n').includes('assertions-approved')) return deny('Só uma pessoa aplica a label assertions-approved, depois de ler os specs.');
+  if (group === 'pr' && action === 'review' && (hasLong(args, '--approve') || hasShort(args, 'a', 'bF'))) return deny('Aprovar PR é ação exclusivamente humana.');
+  if (group === 'pr' && action === 'merge' && hasLong(args, '--admin')) return deny('Mesclar ignorando a branch protection é proibido.');
+  return ask('gh ' + [group, action].filter(Boolean).join(' ') + ' escreve no GitHub. Exige aprovação humana.');
+}
+
+function inspectRead(path) {
+  return isSecret(path) || globsSecret(path) ? deny('Acesso a segredo pelo shell é proibido: ' + path) : null;
+}
+
+function inspectWrite(target, ctx) {
+  if (!target || /^(?:\/dev\/|\$null$|nul$)/i.test(target)) return null;
+  const { rels, outside } = locate(target, ctx);
+  if (outside) return inspectRead(target);
+  const found = strictest(rels.map(classify));
+  if (found) return found;
+  return rels.some(isSpec) ? ask('Alterar ou apagar specs pelo shell contorna a análise de asserções (' + rels[0] + '). Use Edit/Write ou confirme.') : null;
+}
+
+/** Argumentos que podem ser caminhos lidos; ignora os que são texto (mensagem de commit, padrão de busca). */
+function readCandidates(name, args) {
+  let list = args;
+  if (name === 'git') {
+    list = args.filter((a, i) => !/^(?:-[a-zA-Z]*m|--message|--grep|-S|-G|--author)$/.test(args[i - 1] ?? ''));
+  } else if (['grep', 'egrep', 'fgrep', 'rg', 'ag', 'select-string', 'sls', 'findstr'].includes(name) && !args.some((a) => /^-(?:e|f)$/.test(a))) {
+    const pattern = args.findIndex((a) => !isFlag(a));
+    list = args.filter((_, i) => i !== pattern);
+  }
+  return list.flatMap((a) => (isFlag(a) || /^[\w.~^/-]+[:=]/.test(a) ? [a, a.slice(a.search(/[:=]/) + 1)] : [a])).map((a) => a.replace(/^@/, ''));
+}
+
+function writeTargets(name, args) {
+  const files = operands(args);
+  const inPlace = hasShort(args, 'i', 'efl') || hasLong(args, '--in-place');
+  switch (name) {
+    case 'sed':
+    case 'perl':
+    case 'ruby':
+      return inPlace ? files : [];
+    case 'awk':
+    case 'gawk':
+      return args.some((a, i) => a === 'inplace' && /^(?:-i|--include)$/.test(args[i - 1] ?? '')) ? files : [];
+    case 'tee':
+    case 'truncate':
+    case 'shred':
+    case 'rm':
+    case 'unlink':
+    case 'del':
+    case 'erase':
+    case 'ri':
+    case 'remove-item':
+    case 'mv':
+    case 'move':
+    case 'mi':
+    case 'move-item':
+    case 'rename-item':
+    case 'rni':
+    case 'set-content':
+    case 'add-content':
+    case 'clear-content':
+    case 'ac':
+    case 'sc':
+    case 'out-file':
+    case 'new-item':
+    case 'ni':
+      return files;
+    case 'cp':
+    case 'copy':
+    case 'cpi':
+    case 'copy-item':
+    case 'install':
+    case 'ln':
+    case 'rsync': {
+      const dest = files.at(-1);
+      return dest === undefined ? [] : [dest, ...files.slice(0, -1).map((f) => dest.replace(/[\\/]+$/, '') + '/' + f.split(/[\\/]/).pop())];
+    }
+    case 'dd':
+      return args.filter((a) => a.startsWith('of=')).map((a) => a.slice(3));
+    case 'git':
+      return ['rm', 'mv'].includes(files[0]) ? files.slice(1) : [];
+    default:
+      return [];
+  }
+}
+
+function inspectInlineCode(args, stdin, ctx) {
+  const at = args.findIndex((a) => /^(?:-[a-z]*[ecp]|--eval|--print|eval)$/.test(a));
+  const code = [at === -1 ? '' : (args[at + 1] ?? ''), stdin].join('\n');
+  return code.trim() ? inspectSnippet(code, /write|append|unlink|rename|copy|truncate|\brm|remove|open\s*\(|spawn|exec|system/i, ctx) : null;
+}
+
+/** Caminhos citados em um trecho de código: leitura de segredo e, se o código parece escrever, arquivos protegidos. */
+function inspectSnippet(code, writing, ctx) {
+  const writes = writing.test(code);
+  const findings = [];
+  for (const [path] of code.matchAll(/[\w.~@/\\-]*[./\\][\w./\\-]+/g)) {
+    findings.push(inspectRead(path));
+    if (writes) findings.push(inspectWrite(path, ctx));
+  }
+  return strictest(findings);
+}
+
+function inspectGit(argv, ctx) {
+  const args = [...argv];
+  while (args.length && isFlag(args[0])) {
+    const flag = args.shift();
+    if (['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--exec-path', '--config-env'].includes(flag)) {
+      const value = args.shift() ?? '';
+      if (/^core\.hookspath\b/i.test(value)) return deny('Redirecionar core.hooksPath desliga os hooks do Git e é proibido.');
+    }
+  }
+  const [sub, ...rest] = args;
+  const paths = operands(rest);
+
+  if (hasGitLong(rest, '--no-verify') || (sub === 'commit' && hasShort(rest, 'n', 'mFCctuS'))) {
+    return deny('Pular hooks do Git (--no-verify / -n) é proibido. Corrija o problema apontado pelo hook.');
+  }
+  switch (sub) {
+    case 'config':
+      if (rest.some((a) => /^core\.hookspath$/i.test(a)) && !hasGitLong(rest, '--get')) return deny('Alterar core.hooksPath desliga os hooks do Git e é proibido.');
+      return null;
+    case 'push':
+      if (hasGitLong(rest, '--force', '--force-with-lease', '--force-if-includes', '--mirror') || hasShort(rest, 'f', 'o') || paths.some((p) => p.startsWith('+'))) {
+        return deny('Force push é proibido. Crie um novo commit ou use git revert.');
+      }
+      return hasGitLong(rest, '--delete') || hasShort(rest, 'd', 'o') || paths.some((p) => p.startsWith(':')) ? ask('Apagar branch ou tag remota. Confirme.') : null;
+    case 'reset':
+      return hasGitLong(rest, '--hard') ? deny('git reset --hard é proibido para o agente. Restaure arquivos específicos ou peça ao humano.') : null;
+    case 'clean':
+      if (hasShort(rest, 'xX', 'e')) return deny('git clean -x/-X apaga arquivos ignorados (.env.local etc.) e é proibido.');
+      return (hasShort(rest, 'f', 'e') || hasGitLong(rest, '--force')) && !hasShort(rest, 'n', 'e') ? ask('git clean apaga arquivos não versionados. Confirme.') : null;
+    case 'checkout':
+    case 'switch': {
+      const discards = hasShort(rest, 'f', 'bB') || hasGitLong(rest, '--force', '--discard-changes') || rest.includes('--');
+      const isPath = !hasShort(rest, 'bBc') && paths.some((p) => p === '.' || (/[\\/.]/.test(p) && existsSync(resolve(ctx.cwd, p))));
+      // git checkout <ref> <arquivo>: o segundo operando é sempre um caminho, exista ele ou não.
+      const fromRef = sub === 'checkout' && paths.length > 1 && !hasShort(rest, 'bBt') && !hasGitLong(rest, '--orphan', '--track');
+      return discards || isPath || fromRef ? ask('Este comando descarta alterações não commitadas. Confirme.') : null;
+    }
+    case 'restore': {
+      const onlyIndex = (hasGitLong(rest, '--staged') || hasShort(rest, 'S', 's')) && !hasGitLong(rest, '--worktree') && !hasShort(rest, 'W', 's');
+      return onlyIndex ? null : ask('git restore descarta alterações não commitadas. Confirme.');
+    }
+    case 'stash':
+      return ['drop', 'clear'].includes(paths[0]) ? ask('Apagar stash é irreversível. Confirme.') : null;
+    case 'branch':
+      return hasShort(rest, 'D') ? ask('Apagar branch não mesclada. Confirme.') : null;
+    case 'apply':
+    case 'am':
+      return ask('Aplicar patch contorna a análise de arquivos protegidos e asserções. Confirme.');
+    case 'filter-branch':
+    case 'update-ref':
+      return ask('Este comando reescreve referências do Git. Confirme.');
+    default:
+      return null;
+  }
+}
+
+function inspectRemoval(name, args, dialect) {
+  const unix = ['rm'].includes(name);
+  const windows = ['remove-item', 'ri', 'del', 'erase', 'rd', 'rmdir'].includes(name) || (unix && dialect === 'powershell');
+  let recursive = unix && (hasShort(args, 'rR') || hasLong(args, '--recursive'));
+  let force = unix && (hasShort(args, 'f') || hasLong(args, '--force'));
+  if (windows) {
+    recursive ||= args.some((a) => /^(?:-r(?:e(?:c(?:u(?:r(?:se?)?)?)?)?)?|\/s)(?::\$true)?$/i.test(a));
+    force ||= args.some((a) => /^(?:-fo(?:r(?:ce?)?)?|\/q)(?::\$true)?$/i.test(a));
+  }
+  if (recursive && force) return deny('Remoção recursiva forçada é proibida. Remova arquivos específicos ou peça ao humano.');
+  if (recursive) return ask('Remoção recursiva. Confirme o diretório.');
+  if (name === 'find') {
+    const at = args.findIndex((a) => /^-(?:exec|execdir|ok|okdir)$/.test(a));
+    const executed = at === -1 ? '' : commandName(args[at + 1] ?? '');
+    if (args.includes('-delete') || ['rm', 'mv', 'sed', 'perl', 'truncate', 'sh', 'bash'].includes(executed)) return ask('find alterando ou apagando arquivos em massa. Confirme.');
+  }
+  return name === 'patch' ? ask('Aplicar patch contorna a análise de arquivos protegidos e asserções. Confirme.') : null;
+}
+
+function inspectTooling(name, args) {
+  const runner = ['playwright', 'npm', 'pnpm', 'yarn', 'bun', 'ng', 'node'].includes(name);
+  if ((runner && hasLong(args, '--update-snapshots')) || (name === 'playwright' && hasShort(args, 'u', 'cgjx'))) {
+    return deny('Atualizar baselines visuais é ação exclusivamente humana. Relate o diff visual.');
+  }
+  if (name === 'vitest' && (hasShort(args, 'u', 'trc') || hasLong(args, '--update'))) return ask('Atualizar snapshots aceita o comportamento atual como correto. Confirme.');
+  const overrides = {
+    eslint: hasShort(args, 'c', 'fo') || hasLong(args, '--config', '--rule', '--no-config-lookup', '--no-eslintrc', '--rulesdir', '--plugin', '--parser', '--no-ignore', '--ignore-pattern', '--suppress-all', '--suppress-rule'),
+    stylelint: hasShort(args, 'c', 'fo') || hasLong(args, '--config', '--config-basedir', '--custom-syntax', '--ignore-path', '--ignore-pattern'),
+    prettier: hasLong(args, '--config', '--no-config', '--ignore-path', '--plugin'),
+  };
+  return overrides[name] ? ask('Opções que trocam a configuração do ' + name + ' contornam o gate. Use npm run lint ou confirme.') : null;
+}
+
+const INSTALLS = /^(?:i|in|ins|inst|insta|instal|install|isnt|isnta|isntal|isntall|add|un|uninstall|unlink|remove|rm|r|up|update|upgrade|udpate|dedupe|ddp|link|ln|publish|unpublish|set|set-script|dlx)$/;
+
+function withoutGlobalFlags(argv) {
+  const args = [...argv];
+  while (args.length && isFlag(args[0])) {
+    const flag = args.shift();
+    if (['--prefix', '-C', '--dir', '--cwd', '-w', '--workspace', '-F', '--filter'].includes(flag)) args.shift();
+  }
+  return args;
+}
+
+function inspectPackageManager(name, argv) {
+  if (name === 'ng') return ['add', 'update'].includes(operands(argv)[0]) ? ask('ng ' + operands(argv)[0] + ' altera dependências. Exige aprovação humana.') : null;
+  if (!PACKAGE_MANAGERS.has(name)) return null;
+  const args = withoutGlobalFlags(argv);
+  const [sub, action] = args;
+  if (sub === 'create' || (['init', 'innit'].includes(sub) && operands(args)[1])) return ask(name + ' ' + sub + ' baixa e executa um pacote. Exige aprovação humana.');
+  if (['run', 'run-script'].includes(sub) && action === 'lint:baseline') return ask('Gerar a baseline aceita todas as violações atuais do lint. Exige aprovação humana.');
+  if (hasLong(args, '--frozen-lockfile', '--immutable')) return null;
+  const mutates = INSTALLS.test(sub ?? '') || (sub === 'pkg' && action !== 'get') || (sub === 'audit' && action === 'fix') || (sub === 'config' && ['set', 'delete'].includes(action));
+  return mutates ? ask(name + ' ' + sub + ' altera dependências ou scripts. Exige aprovação humana.') : null;
+}
