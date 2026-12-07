@@ -1,7 +1,7 @@
 ---
 paths:
   - "src/app/**/*.ts"
-  - "libs/**/*.ts"
+  - "{libs,projects,apps}/**/*.ts"
 ---
 
 # Componentes, Reatividade e Arquitetura (Angular 22)

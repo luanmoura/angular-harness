@@ -29,10 +29,12 @@ Sem este passo, nenhum gate é obrigatório.
 ## 3. Sandbox na máquina de cada pessoa
 | Ambiente | O que fazer |
 |---|---|
-| macOS | Nada: o sandbox é nativo |
-| Linux, WSL2 | `sudo apt-get install bubblewrap socat` |
+| macOS | O sandbox é nativo. Confira o Node, abaixo |
+| Linux, WSL2 | `sudo apt-get install bubblewrap socat`. Confira o Node, abaixo |
 | Dev Container | Abra a pasta no container; já vem configurado |
 | Windows nativo | Não há sandbox. O Claude Code se recusa a iniciar neste projeto, de propósito |
+
+O sandbox esconde o seu diretório pessoal dos comandos. As pastas padrão de nvm, fnm, Volta, asdf, mise e dos navegadores do Playwright estão liberadas para leitura. Se o seu Node mora em outro lugar do diretório pessoal, `npm run harness:doctor` avisa: inclua a pasta em `sandbox.filesystem.allowRead` de `.claude/settings.local.json`. O `~/.gitconfig` também é lido, para o Git saber quem assina o commit: não guarde token nele.
 
 O sandbox cobre comandos de shell. As ferramentas Read e WebFetch seguem as permissões do Claude Code, e servidores MCP e hooks rodam fora dele. Os detalhes estão em `docs/threat-model.md`.
 

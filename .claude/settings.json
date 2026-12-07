@@ -58,7 +58,7 @@
       "Read(~/.git-credentials)",
       "Read(~/.claude/.credentials.json)",
       "Edit(**/*.acceptance.spec.ts)",
-      "Edit(src/gen/**)",
+      "Edit(**/src/gen/**)",
       "Edit(**/environments/environment.prod.ts)",
       "Edit(**/environments/environment.production.ts)",
       "Bash(git push --force *)",
@@ -82,7 +82,21 @@
     "allowUnsandboxedCommands": false,
     "filesystem": {
       "denyRead": ["~/"],
-      "allowRead": ["."]
+      "allowRead": [
+        ".",
+        "~/.nvm",
+        "~/.fnm",
+        "~/.local/share/fnm",
+        "~/Library/Application Support/fnm",
+        "~/.volta",
+        "~/.asdf",
+        "~/.local/share/mise",
+        "~/.cache/ms-playwright",
+        "~/Library/Caches/ms-playwright",
+        "~/.gitconfig",
+        "~/.config/git/config",
+        "~/.config/git/ignore"
+      ]
     },
     "network": {
       "allowedDomains": ["registry.npmjs.org"]

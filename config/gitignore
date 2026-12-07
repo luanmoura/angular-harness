@@ -15,4 +15,5 @@ src/styles/tokens.css
 CLAUDE.local.md
 .claude/settings.local.json
 .claude/agent-memory-local/
+.claude/worktrees/
 .agent-task/

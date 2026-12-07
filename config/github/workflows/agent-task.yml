@@ -60,11 +60,13 @@ jobs:
             Não altere dependências, configs nem arquivos do harness: o patch seria recusado.
             Se a tarefa for ambígua, não mude código: responda com as perguntas que faltam.
         run: |
+          # O npm ci já rodou: sem o registro, o agente não baixa pacote nem usa npm publish para enviar dados.
           # A pasta do runner não é confiada, e o CLI ignora o permissions.allow do projeto: repassa a mesma lista.
           allowed="$(jq -r '.permissions.allow | join(",")' .claude/settings.json)"
           claude --print "$PROMPT" \
             --permission-mode acceptEdits \
             --allowedTools "$allowed" \
+            --settings '{"sandbox":{"network":{"deniedDomains":["registry.npmjs.org"]}}}' \
             --max-budget-usd 5 \
             --strict-mcp-config \
             --no-session-persistence \

@@ -12,7 +12,7 @@ import { isInside, projectRoot } from './lib/paths.mjs';
 const ESLINT = { name: 'ESLint', entry: 'eslint/bin/eslint.js', args: ['--max-warnings=0', '--no-warn-ignored'], violation: 1, hint: 'Corrija a causa; não use eslint-disable nem @ts-ignore.' };
 const STYLELINT = { name: 'Stylelint', entry: 'stylelint/bin/stylelint.mjs', args: ['--max-warnings=0', '--allow-empty-input'], violation: 2, hint: 'Use tokens semânticos (var(--color-*), var(--space-*), var(--radius-*)); não altere a configuração.' };
 const TOOLS = { '.ts': ESLINT, '.html': ESLINT, '.css': STYLELINT, '.scss': STYLELINT };
-const IGNORED = /(?:^|\/)(?:node_modules|dist|\.angular|coverage)\/|^src\/gen\//;
+const IGNORED = /(?:^|\/)(?:node_modules|dist|\.angular|coverage)\/|(?:^|\/)src\/gen\//;
 
 function warn(message) {
   console.error('lint-file: ' + message);

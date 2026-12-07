@@ -60,6 +60,8 @@ test('agent-task: quem executa o agente não escreve no GitHub, quem escreve nã
   assert.doesNotMatch(agent, /: write|github\.token|GITHUB_TOKEN|cache: npm/);
   // Pasta nunca aberta de forma interativa não é confiada, e o CLI ignora o permissions.allow do projeto.
   assert.match(agent, /permissions\.allow[\s\S]*--allowedTools/);
+  // As dependências já estão instaladas: o registro do npm só serviria para baixar código ou publicar dados.
+  assert.match(agent, /--settings '\{"sandbox":\{"network":\{"deniedDomains":\["registry\.npmjs\.org"\]\}\}\}'/);
   assert.match(publish, /contents: write/);
   assert.match(publish, /check-agent-patch\.mjs/);
   assert.doesNotMatch(publish, /ANTHROPIC_API_KEY|npm (?:ci|install|run)|npx /);

@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { cpSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { sandboxHides } from '../../scripts/lib/project.mjs';
 import { REPO_ROOT, runNode, tempProject, writeFiles } from '../helpers.mjs';
 
 // --skip-tests evita recursão: o doctor roda esta suíte.
@@ -112,4 +113,16 @@ test('versão do Claude Code: avisa quando é antiga demais para os hooks', asyn
   await t.test('exatamente a mínima', () => assert.match(check("console.log('2.1.314 (Claude Code)')"), /\[PASS\] claude code/));
   await t.test('compara números, não texto', () => assert.match(check("console.log('2.10.0 (Claude Code)')"), /\[PASS\] claude code/));
   await t.test('ausente não reprova', () => assert.match(check('process.exit(1)'), /\[WARN\] claude code .*não encontrado/));
+});
+
+test('sandboxHides: vale a regra mais específica que cobre o caminho', () => {
+  const rules = { denyRead: ['~/'], allowRead: ['.', '~/.nvm'] };
+  const hides = (path, fs = rules) => sandboxHides(path, fs, { home: '/home/ana', root: '/home/ana/app' });
+  assert.equal(hides('/usr/bin/node'), false);
+  assert.equal(hides('/home/ana/.nvm/versions/node/v24/bin/node'), false);
+  assert.equal(hides('/home/ana/.nvmx/node'), true);
+  assert.equal(hides('/home/ana/n/bin/node'), true);
+  assert.equal(hides('/home/ana/app/src/a.ts'), false);
+  assert.equal(hides('/home/ana/.nvm/x', { denyRead: ['~/', '~/.nvm/x'], allowRead: ['~/.nvm'] }), true);
+  assert.equal(hides('/home/ana/x', {}), false);
 });

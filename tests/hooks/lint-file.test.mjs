@@ -8,8 +8,8 @@ const fakeTool = (exit, message) => `console.log(${JSON.stringify(message)} + ' 
 const lint = (dir, file) => runHook('lint-file.mjs', { tool_input: { file_path: join(dir, file) } }, { CLAUDE_PROJECT_DIR: dir });
 
 test('ignora o que não é lintável', (t) => {
-  const dir = tempProject(t, { 'README.md': '#', 'src/gen/api.ts': '', 'node_modules/x/a.ts': '' });
-  for (const file of ['README.md', 'src/gen/api.ts', 'node_modules/x/a.ts', 'src/nao-existe.ts']) {
+  const dir = tempProject(t, { 'README.md': '#', 'src/gen/api.ts': '', 'projects/loja/src/gen/api.ts': '', 'node_modules/x/a.ts': '' });
+  for (const file of ['README.md', 'src/gen/api.ts', 'projects/loja/src/gen/api.ts', 'node_modules/x/a.ts', 'src/nao-existe.ts']) {
     assert.equal(lint(dir, file).status, 0, file);
   }
 });

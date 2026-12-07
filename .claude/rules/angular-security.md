@@ -1,9 +1,9 @@
 ---
 paths:
-  - "src/app/**/auth/**"
-  - "src/app/core/**"
-  - "src/index.html"
-  - "src/app/app.config.ts"
+  - "**/src/app/**/auth/**"
+  - "**/src/app/core/**"
+  - "**/src/index.html"
+  - "**/src/app/app.config.ts"
   - "proxy.conf*.json"
 ---
 

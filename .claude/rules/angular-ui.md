@@ -1,8 +1,7 @@
 ---
 paths:
-  - "src/app/**/*.html"
-  - "src/app/**/*.css"
-  - "src/app/**/*.scss"
+  - "src/app/**/*.{html,css,scss}"
+  - "{projects,apps}/**/*.{html,css,scss}"
   - "libs/ui/**/*"
 ---
 

@@ -39,3 +39,11 @@ export function* walkFiles(root, dir = '', ignored = IGNORED_DIRS) {
     else if (entry.isFile()) yield rel;
   }
 }
+
+/** O sandbox esconde este caminho dos comandos? Entre denyRead e allowRead, vale a regra mais específica que o cobre. */
+export function sandboxHides(path, { denyRead = [], allowRead = [] }, { home, root }) {
+  const normal = (text) => text.replaceAll('\\', '/').replace(/(?<=.)\/+$/, '');
+  const expand = (rule) => normal(rule === '.' ? root : rule.replace(/^~(?=\/|$)/, () => home));
+  const longest = (rules) => Math.max(-1, ...rules.map(expand).filter((dir) => (normal(path) + '/').startsWith(dir + '/')).map((dir) => dir.length));
+  return longest(denyRead) > longest(allowRead);
+}

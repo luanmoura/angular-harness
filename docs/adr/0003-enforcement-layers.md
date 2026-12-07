@@ -16,9 +16,10 @@ Nós vamos atribuir a cada camada um papel diferente e não vamos exigir dela ma
 | `AGENTS.md`, rules e skills | Explicar o que fazer | Sim: é texto |
 | `.claude/hooks/` | Avisar cedo e parar o erro honesto | Sim, com esforço: só vê o texto do comando |
 | `permissions` e `sandbox` em `.claude/settings.json` | Barrar leitura de segredo, escrita fora do projeto e rede | Comandos de shell: não, quando o sandbox está ativo (Linux, macOS, WSL2). Read e WebFetch: só `permissions` vale |
-| CI, `CODEOWNERS` e branch protection | Barrar a entrada na `main` | Não: roda fora da máquina do agente e parte da base |
+| CI, `CODEOWNERS` e branch protection | Barrar a entrada na `main` | Não sozinho: roda fora da máquina do agente, e mudar um gate exige aprovação do dono |
 
 - Toda regra que importa precisa existir na última camada. O hook é a cópia rápida dela, e usa o mesmo código (`.claude/hooks/lib/`), para que os dois nunca discordem.
+- O script que compara asserções vem da base do PR. O resto do CI, não: em `pull_request`, o YAML do workflow, o `package.json` e as configs são os do próprio PR, e um PR que os afrouxe roda afrouxado. Quem barra isso é o `CODEOWNERS` com revisão obrigatória. Nós não vamos usar `pull_request_target` para contornar: ele daria segredos e token de escrita a código do PR.
 - O guard nega quando não consegue interpretar um comando ou quando ele próprio falha.
 - Arquivos que definem gates pedem confirmação humana em vez de serem negados: mudá-los às vezes é legítimo.
 - Nós não vamos tentar analisar o que um script faz antes de executá-lo: o resultado seria caro e ainda incompleto.

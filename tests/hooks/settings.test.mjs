@@ -1,8 +1,8 @@
 // Contrato de .claude/settings.json: os controles existem E estão ligados.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join, matchesGlob } from 'node:path';
 import { REPO_ROOT } from '../helpers.mjs';
 
 const json = (file) => JSON.parse(readFileSync(join(REPO_ROOT, file), 'utf8'));
@@ -16,6 +16,39 @@ test('sandbox é obrigatório e sem válvula de escape', () => {
   assert.equal(settings.sandbox.failIfUnavailable, true);
   assert.equal(settings.sandbox.allowUnsandboxedCommands, false);
   assert.ok(settings.sandbox.filesystem.denyRead.includes('~/'));
+});
+
+test('o sandbox lê o Node instalado por gerenciador de versão, mas nenhuma credencial do usuário', () => {
+  const { allowRead } = settings.sandbox.filesystem;
+  for (const dir of ['~/.nvm', '~/.volta', '~/.asdf', '~/.local/share/mise', '~/.local/share/fnm', '~/.cache/ms-playwright', '~/Library/Caches/ms-playwright']) {
+    assert.ok(allowRead.includes(dir), dir);
+  }
+  // ~/.config/git/credentials guarda senhas: só os arquivos de configuração entram.
+  for (const path of allowRead) assert.doesNotMatch(path, /^~\/?$|ssh|aws|gnupg|kube|azure|npmrc|netrc|credentials|^~\/\.config(?:\/git)?\/?$|\.claude/);
+});
+
+test('as rules valem também em workspace com vários projetos', async (t) => {
+  const rules = readdirSync(join(REPO_ROOT, '.claude/rules')).map((name) => {
+    const header = /^---\r?\n([\s\S]*?)\r?\n---/.exec(readFileSync(join(REPO_ROOT, '.claude/rules', name), 'utf8'))?.[1] ?? '';
+    return { name, globs: [...header.matchAll(/^\s+- "(.+)"$/gm)].map((m) => m[1]) };
+  });
+  const cases = {
+    'angular-components.md': ['x/y.ts', 'features/a/ui/b.ts'],
+    'angular-ui.md': ['x/y.html', 'x/y.css', 'x/y.scss'],
+    'angular-testing.md': ['x/y.spec.ts'],
+    'angular-security.md': ['core/http.ts', 'features/auth/login.ts', 'app.config.ts'],
+    'legacy-brownfield.md': ['legacy/a.ts'],
+  };
+  for (const [name, files] of Object.entries(cases)) {
+    const { globs } = rules.find((rule) => rule.name === name);
+    for (const app of ['src/app/', 'projects/loja/src/app/', 'apps/loja/src/app/']) {
+      for (const file of files) await t.test(name + ': ' + app + file, () => assert.ok(globs.some((glob) => matchesGlob(app + file, glob)), globs.join()));
+    }
+  }
+});
+
+test('código gerado é protegido em qualquer projeto do workspace', () => {
+  assert.ok(settings.permissions.deny.includes('Edit(**/src/gen/**)'));
 });
 
 test('guard-pretool cobre todas as ferramentas que escrevem ou executam', () => {

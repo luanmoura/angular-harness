@@ -6,8 +6,9 @@
 
 import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { claudeVersion, readJsonc, walkFiles } from './lib/project.mjs';
+import { claudeVersion, readJsonc, sandboxHides, walkFiles } from './lib/project.mjs';
 
 const ROOT = resolve(process.env.CLAUDE_PROJECT_DIR || process.cwd());
 const SKIP_TESTS = process.argv.includes('--skip-tests');
@@ -82,8 +83,13 @@ function checkSettings() {
     sandbox.allowUnsandboxedCommands !== false && 'sandbox.allowUnsandboxedCommands não é false.',
   ].filter(Boolean));
 
-  if (has('.claude/settings.local.json')) {
-    const local = strictJson('.claude/settings.local.json');
+  const local = has('.claude/settings.local.json') ? strictJson('.claude/settings.local.json') : null;
+  const allowRead = [...(sandbox.filesystem?.allowRead ?? []), ...(local?.data?.sandbox?.filesystem?.allowRead ?? [])];
+  if (process.platform !== 'win32' && sandboxHides(process.execPath, { ...sandbox.filesystem, allowRead }, { home: homedir(), root: ROOT })) {
+    record('WARN', 'sandbox', 'O Node desta máquina (' + process.execPath + ') fica fora do alcance do sandbox: npm e node falhariam para o agente.', 'Inclua a pasta dele em sandbox.filesystem.allowRead de .claude/settings.local.json.');
+  }
+
+  if (local) {
     if (local.error) record('FAIL', 'settings.local', local.error);
     else if (local.data.sandbox?.enabled === false || local.data.sandbox?.failIfUnavailable === false) {
       record('WARN', 'settings.local', 'settings.local.json permite rodar SEM sandbox nesta máquina.', 'Use WSL2 ou o Dev Container para código ou conteúdo não confiável.');

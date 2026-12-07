@@ -7,7 +7,7 @@ const KEYWORDS = ['transparent', 'currentcolor', 'inherit', 'none'];
 /** @type {import('stylelint').Config} */
 export default {
   extends: ['stylelint-config-standard'],
-  ignoreFiles: ['dist/**', 'coverage/**', 'src/gen/**'],
+  ignoreFiles: ['dist/**', 'coverage/**', '**/src/gen/**'],
   reportNeedlessDisables: true,
   rules: {
     'color-no-hex': true,

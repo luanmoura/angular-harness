@@ -1,8 +1,6 @@
 ---
 paths:
-  - "src/**/*.spec.ts"
-  - "libs/**/*.spec.ts"
-  - "e2e/**/*.spec.ts"
+  - "{src,libs,projects,apps,e2e}/**/*.spec.ts"
 ---
 
 # Testes Angular, Acessibilidade e Anti-Reward-Hacking

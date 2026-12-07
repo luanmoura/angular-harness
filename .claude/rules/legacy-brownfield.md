@@ -1,6 +1,6 @@
 ---
 paths:
-  - "src/app/legacy/**"
+  - "**/src/app/legacy/**"
 ---
 
 # Código Legado (Brownfield & Strangler Fig)

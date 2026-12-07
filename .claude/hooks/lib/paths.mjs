@@ -23,7 +23,7 @@ const ENV_FILES = ['.env', '.env.local', '.env.development', '.env.production'];
 const DENY = [
   [/(^|\/)(package-lock\.json|npm-shrinkwrap\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?)$/i, 'lockfile só muda pelo gerenciador de pacotes'],
   [/^\.git(\/|$)/i, 'metadados do Git'],
-  [/^src\/gen(\/|$)/i, 'código gerado; altere a fonte e rode o gerador'],
+  [/(^|\/)src\/gen(\/|$)/i, 'código gerado; altere a fonte e rode o gerador'],
   [/(^|\/)environments\/environment\.prod(uction)?\.ts$/i, 'ambiente de produção'],
   [/\.acceptance\.spec\.ts$/i, 'spec de aceite pertence ao humano'],
 ];

@@ -195,3 +195,9 @@ test('mock do próprio módulo testado pede aprovação', () => {
   assert.equal(result?.decision, 'ask');
   assert.match(result.reason, /mock/);
 });
+
+test('código gerado é protegido em qualquer projeto do workspace', () => {
+  for (const file of ['src/gen/api.ts', 'projects/loja/src/gen/api.ts', 'libs/api/src/gen/client.ts']) assert.equal(edit(file), 'deny', file);
+  assert.equal(edit('src/app/general.ts'), 'pass');
+  assert.equal(edit('src/app/gen/x.ts'), 'pass');
+});
