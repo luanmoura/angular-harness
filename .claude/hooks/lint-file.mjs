@@ -6,7 +6,7 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { extname, join, relative, resolve } from 'node:path';
-import { isInside } from './lib/paths.mjs';
+import { isInside, projectRoot } from './lib/paths.mjs';
 
 // Roda o entrypoint JS com o próprio Node: evita os shims .cmd do Windows.
 const ESLINT = { name: 'ESLint', entry: 'eslint/bin/eslint.js', args: ['--max-warnings=0', '--no-warn-ignored'], violation: 1, hint: 'Corrija a causa; não use eslint-disable nem @ts-ignore.' };
@@ -26,11 +26,12 @@ try {
   warn('stdin inválido; arquivo não verificado.');
 }
 
-const root = resolve(process.env.CLAUDE_PROJECT_DIR || event.cwd || process.cwd());
+const base = resolve(process.env.CLAUDE_PROJECT_DIR || event.cwd || process.cwd());
 const target = event.tool_input?.file_path;
 if (!target) process.exit(0);
 
-const abs = resolve(root, target);
+const abs = resolve(base, target);
+const root = projectRoot(abs, base);
 const rel = relative(root, abs).replaceAll('\\', '/');
 const tool = TOOLS[extname(abs).toLowerCase()];
 if (!tool || !isInside(abs, root) || IGNORED.test(rel) || !existsSync(abs)) process.exit(0);

@@ -2,6 +2,7 @@
 // Stop: o turno só termina se o código alterado nesta sessão passar em `npm run verify:fast`.
 // - Compara o conteúdo do código com a baseline da sessão (session-baseline.mjs): commitar não escapa,
 //   e turnos sem mudança de código não pagam o custo.
+// - Em uma worktree, verifica a worktree, e não a raiz em que a sessão começou.
 // - Travar ou estourar o tempo conta como falha.
 // - Anti-loop: libera se o mesmo erro se repetir ou após MAX_BLOCKS bloqueios seguidos, avisando o humano.
 // Contrato: exit 0 libera; exit 2 bloqueia e devolve stderr ao agente; exit 1 avisa sem bloquear (infraestrutura).
@@ -9,7 +10,8 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
+import { projectRoot } from './lib/paths.mjs';
 import { codeFingerprint, readState, writeState } from './lib/state.mjs';
 
 const MAX_BLOCKS = 4;
@@ -75,13 +77,17 @@ async function main() {
     // Sem evento não há sessão conhecida: segue e verifica.
   }
 
-  const root = process.env.CLAUDE_PROJECT_DIR || event.cwd || process.cwd();
+  const base = resolve(process.env.CLAUDE_PROJECT_DIR || event.cwd || process.cwd());
+  const root = projectRoot(resolve(event.cwd ?? base), base);
+  const worktree = root !== base;
   const manifest = join(root, 'package.json');
   if (!existsSync(manifest)) return;
 
   const state = readState(root, event.session_id);
   const current = codeFingerprint(root);
   if (state.verified === current) return;
+  // Worktree aberta no meio da sessão não tem baseline própria: vale a da raiz, se o código é o mesmo.
+  if (worktree && !state.verified && !state.failure && readState(base, event.session_id).verified === current) return;
 
   let pkg;
   try {
@@ -92,11 +98,15 @@ async function main() {
   }
   const script = ['verify:fast', 'verify'].find((name) => pkg.scripts?.[name]);
   if (!script) warn('nenhum script "verify:fast" ou "verify" em package.json.');
+  let run;
   if ((pkg.dependencies || pkg.devDependencies) && !existsSync(join(root, 'node_modules'))) {
-    warn('dependências não instaladas; rode npm ci. O código desta sessão NÃO foi verificado.');
+    const missing = 'dependências não instaladas; rode npm ci. O código desta sessão NÃO foi verificado.';
+    if (!worktree) warn(missing);
+    // Worktree nova nasce sem node_modules: só avisar faria o gate nunca rodar nela.
+    run = { code: 1, output: missing + ' Pasta: ' + root };
   }
 
-  const run = await runScript(root, script);
+  run ??= await runScript(root, script);
   if (run.error) warn('não consegui executar npm run ' + script + ' (' + run.error.message + '). O código NÃO foi verificado.');
   if (run.code === 0 && !run.timedOut) {
     writeState(root, event.session_id, { verified: current });

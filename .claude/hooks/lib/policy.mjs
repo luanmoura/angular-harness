@@ -5,7 +5,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { classify, globsSecret, isInside, isSecret, isSpec, locate } from './paths.mjs';
+import { classify, globsSecret, isInside, isSecret, isSpec, locate, projectRoot } from './paths.mjs';
 import { parseShell } from './shell.mjs';
 import { unwaivedAxeBypasses, weakenings } from './spec-analysis.mjs';
 
@@ -20,7 +20,8 @@ function strictest(findings) {
 
 export function evaluate(event, options = {}) {
   const root = resolve(options.root ?? event.cwd ?? process.cwd());
-  const ctx = { root, cwd: event.cwd && isInside(resolve(event.cwd), root) ? resolve(event.cwd) : root, home: homedir() };
+  const cwd = resolve(event.cwd ?? root);
+  const ctx = { root, cwd: isInside(cwd, projectRoot(cwd, root)) ? cwd : root, home: homedir() };
   const input = event.tool_input ?? {};
 
   switch (event.tool_name) {

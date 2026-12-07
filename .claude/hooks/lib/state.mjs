@@ -7,6 +7,8 @@ import { join, resolve } from 'node:path';
 
 const CODE_DIRS = ['src', 'libs', 'projects', 'apps', 'packages', 'e2e', 'tokens', 'eslint', 'public', 'scripts', '.claude/hooks/lib'];
 const IGNORED = new Set(['node_modules', 'dist', '.angular', '.git', 'coverage', 'reports', 'test-results', 'playwright-report']);
+/** Recriado por `tokens:build` a cada verificação: uma worktree nova ainda não o tem. */
+const GENERATED = 'src/styles/tokens.css';
 const ROOT_CONFIG = /\.(?:json|[cm]?[jt]s)$|^\.(?:prettier|stylelint|eslint|lighthouse|npm)/;
 
 const sha = (value) => createHash('sha256').update(value).digest('hex');
@@ -15,7 +17,7 @@ const sha = (value) => createHash('sha256').update(value).digest('hex');
 export function codeFingerprint(root) {
   const hash = createHash('sha256');
   const add = (dir, entry, rel) => {
-    if (entry.isFile()) hash.update(rel + '\0' + sha(readFileSync(join(dir, entry.name))) + '\n');
+    if (entry.isFile() && rel !== GENERATED) hash.update(rel + '\0' + sha(readFileSync(join(dir, entry.name))) + '\n');
   };
   const walk = (dir, rel) => {
     for (const entry of list(dir)) {

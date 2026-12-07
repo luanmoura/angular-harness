@@ -3,11 +3,14 @@
 // resume/compact continuam a mesma sessão, então não substituem uma baseline existente.
 
 import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { projectRoot } from './lib/paths.mjs';
 import { codeFingerprint, readState, writeState } from './lib/state.mjs';
 
 try {
   const event = JSON.parse(readFileSync(0, 'utf8'));
-  const root = process.env.CLAUDE_PROJECT_DIR || event.cwd || process.cwd();
+  const base = resolve(process.env.CLAUDE_PROJECT_DIR || event.cwd || process.cwd());
+  const root = projectRoot(resolve(event.cwd ?? base), base);
   const continues = event.source === 'resume' || event.source === 'compact';
   if (!continues || !readState(root, event.session_id).verified) {
     writeState(root, event.session_id, { verified: codeFingerprint(root) });

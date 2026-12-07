@@ -1,7 +1,7 @@
 // Classificação única de caminhos, usada por Edit/Write, pelo shell e pela validação do patch no CI.
 // Todas as regras ignoram caixa: Windows e macOS resolvem `.ENV` e `.env` para o mesmo arquivo.
 
-import { existsSync, realpathSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 
 const SECRET = [
@@ -104,14 +104,45 @@ export function isInside(abs, dir) {
   return rel === '' || (!isAbsolute(rel) && rel !== '..' && !/^\.\.[\\/]/.test(rel));
 }
 
+/** Repositório Git que contém `path`: { top, common, linked }, lendo os arquivos do Git sem executá-lo; null fora de um. */
+function repository(path) {
+  let top = path;
+  while (!existsSync(join(top, '.git'))) {
+    const parent = dirname(top);
+    if (parent === top) return null;
+    top = parent;
+  }
+  const dotGit = join(top, '.git');
+  if (statSync(dotGit).isDirectory()) return { top, common: realPath(dotGit), linked: false };
+  const read = (file) => (existsSync(file) ? readFileSync(file, 'utf8').trim() : '');
+  const gitDir = resolve(top, read(dotGit).replace(/^gitdir:\s*/, ''));
+  // O Git guarda o caminho de volta: um arquivo .git forjado não transforma uma pasta qualquer em worktree.
+  const back = read(join(gitDir, 'gitdir'));
+  const linked = back !== '' && realPath(resolve(gitDir, back)) === realPath(dotGit);
+  return { top, common: realPath(linked ? resolve(gitDir, read(join(gitDir, 'commondir'))) : gitDir), linked };
+}
+
+/**
+ * Raiz do projeto para `path`: a worktree vinculada que o contém, se for do mesmo repositório, ou `base`.
+ * Em uma worktree, CLAUDE_PROJECT_DIR (`base`) continua apontando para a raiz em que a sessão começou.
+ */
+export function projectRoot(path, base) {
+  const here = repository(path);
+  if (!here?.linked) return base;
+  const home = repository(base);
+  if (!home || home.common !== here.common || realPath(home.top) === realPath(here.top)) return base;
+  return join(here.top, relative(home.top, base));
+}
+
 /** Devolve as formas do caminho relativas à raiz (literal e após symlinks) e se alguma sai do projeto. */
 export function locate(raw, { root, cwd = root, home = '' }) {
   let path = fromMsys(raw);
   if (home && /^~(?=[\\/]|$)/.test(path)) path = home + path.slice(1);
   const abs = resolve(cwd, path);
   const real = realPath(abs);
-  const realRoot = realPath(resolve(root));
-  const outside = !isInside(abs, resolve(root)) || !isInside(real, realRoot);
-  const rels = [...new Set([relative(resolve(root), abs), relative(realRoot, real)])].map((r) => r.replaceAll('\\', '/'));
+  const absRoot = projectRoot(abs, resolve(root));
+  const realRoot = realPath(projectRoot(real, resolve(root)));
+  const outside = !isInside(abs, absRoot) || !isInside(real, realRoot);
+  const rels = [...new Set([relative(absRoot, abs), relative(realRoot, real)])].map((r) => r.replaceAll('\\', '/'));
   return { abs, real, rels, outside };
 }
