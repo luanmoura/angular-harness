@@ -7,6 +7,7 @@ import { homedir, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { describeMcp } from './mcp.mjs';
 import { classify, globsSecret, isInside, isSecret, isSpec, locate, projectRoot } from './paths.mjs';
+import { searchedSecret } from './search.mjs';
 import { parseShell } from './shell.mjs';
 import { unwaivedAxeBypasses, weakenings } from './spec-analysis.mjs';
 
@@ -124,7 +125,7 @@ const KEYWORDS = new Set(['then', 'do', 'else', 'elif', 'if', 'while', 'until', 
 /** Programas que executam outro programa, com as opções que consomem o argumento seguinte. */
 const WRAPPERS = {
   sudo: ['-u', '-g', '-h', '-p'],
-  env: ['-u', '-C', '-S'],
+  env: ['-u', '-C'],
   command: [],
   builtin: [],
   exec: ['-a'],
@@ -167,13 +168,19 @@ const hasGitLong = (args, ...names) =>
     return option.length > 3 && option.startsWith('--') && names.some((n) => n.startsWith(option));
   });
 
+const HOOKS_PATH = 'Redirecionar core.hooksPath desliga os hooks do Git e é proibido.';
 const DOTNET_IO = /\[(?:System\.)?IO\.(?:File|FileInfo|FileStream|StreamReader|StreamWriter|Directory)\]/i;
 
 function evaluateShell(command, dialect, ctx, depth = 0) {
   if (depth > 5) return ask('Comando com aninhamento profundo demais para analisar.');
   const findings = [];
-  const state = { ...ctx };
-  for (const parsed of parseShell(command, dialect)) findings.push(inspectCommand(parsed, dialect, state, depth));
+  // Cada subshell começa no diretório do pai e não muda o dele.
+  const scopes = new Map();
+  const stateOf = (scope) => {
+    if (!scopes.has(scope)) scopes.set(scope, { ...(scope.parent ? stateOf(scope.parent) : ctx), visited: [] });
+    return scopes.get(scope);
+  };
+  for (const parsed of parseShell(command, dialect)) findings.push(inspectCommand(parsed, dialect, stateOf(parsed.scope), depth));
   if (dialect === 'powershell' && DOTNET_IO.test(command)) findings.push(inspectSnippet(command, /write|append|delete|move|copy|create|replace|open/i, ctx));
   return strictest(findings);
 }
@@ -191,6 +198,11 @@ function unwrap(argv) {
     const wrapper = commandName(args.shift());
     while (args.length && isFlag(args[0])) {
       const flag = args.shift();
+      const split = wrapper === 'env' ? /^(?:-[iv0]*S|--split-string(?:=|$))(.*)$/s.exec(flag) : null;
+      if (split) {
+        args.unshift(...(parseShell(split[1] || (args.shift() ?? ''))[0]?.argv ?? []));
+        break;
+      }
       if (valued.includes(flag)) args.shift();
     }
     if (wrapper === 'timeout') args.shift();
@@ -205,16 +217,19 @@ function inspectCommand(parsed, dialect, ctx, depth) {
   if (env.some((e) => /^HUSKY=0$/.test(e)) || /^(?:export|set|setx|declare(?: -x)?)\s+HUSKY[= ]0/.test(line) || /^\$env:HUSKY\s*=\s*0/i.test(line)) {
     findings.push(deny('Desligar o Husky (HUSKY=0) é proibido. Corrija o problema apontado pelo hook.'));
   }
+  if ([...env, /^(?:export|set|setx|declare|\$env:)/i.test(line) ? line : ''].some((e) => /GIT_CONFIG_(?:KEY_\d+|PARAMETERS)\W.*core\.hookspath/is.test(e))) {
+    findings.push(deny(HOOKS_PATH));
+  }
   for (const entry of env) findings.push(inspectRead(entry.slice(entry.indexOf('=') + 1)));
   for (const { op, target } of parsed.redirects) findings.push(op === '>' ? inspectWrite(target, ctx) : inspectRead(target));
   if (!full.length) return strictest(findings);
 
   const name = commandName(full[0]);
-  const args = full.slice(1);
+  // PowerShell: -Path:x equivale a -Path x.
+  const args = full.slice(1).flatMap((a) => (dialect === 'powershell' && /^-[a-z]+:(?!\$(?:true|false)$)./i.test(a) ? [a.slice(0, a.indexOf(':')), a.slice(a.indexOf(':') + 1)] : [a]));
 
-  if (name === 'cd' || name === 'pushd' || name === 'set-location') {
-    const target = operands(args)[0];
-    if (target && !/[$*]/.test(target)) ctx.cwd = locate(target, ctx).abs;
+  if (CHANGES_DIR.has(name)) {
+    changeDirectory(name, args, dialect, ctx);
     return strictest(findings);
   }
 
@@ -241,10 +256,29 @@ function inspectCommand(parsed, dialect, ctx, depth) {
   if (INTERPRETERS.has(name)) findings.push(inspectInlineCode(args, parsed.stdin, ctx));
   if (name === 'git') findings.push(inspectGit(args, ctx));
   if (name === 'gh') findings.push(inspectGitHub(args, parsed.stdin));
+  findings.push(inspectSearch(name, args, ctx), inspectExtraction(name, args, ctx));
   findings.push(inspectRemoval(name, args, dialect), inspectTooling(name, args), inspectPackageManager(name, args));
   for (const target of writeTargets(name, args)) findings.push(inspectWrite(target, ctx));
   if (!runsShell && !TEXT_ONLY.has(name)) for (const path of readCandidates(name, args)) findings.push(inspectRead(path));
   return strictest(findings);
+}
+
+const CHANGES_DIR = new Set(['cd', 'chdir', 'sl', 'set-location', 'pushd', 'push-location', 'popd', 'pop-location']);
+
+/** ctx.visited guarda os diretórios anteriores: pushd/popd usam como pilha e cd - volta ao último. */
+function changeDirectory(name, args, dialect, ctx) {
+  const back = /^pop/.test(name) || args.includes('-');
+  const target = args.filter((a) => !isFlag(a) && !/^\/d$/i.test(a))[0] ?? (dialect === 'bash' ? '~' : '.');
+  if (back) {
+    const previous = ctx.visited.at(-1) ?? ctx.cwd;
+    ctx.visited = ctx.visited.slice(0, -1);
+    if (args.includes('-')) ctx.visited.push(ctx.cwd);
+    ctx.cwd = previous;
+  } else if (!/[*]|\$(?!HOME\b|\{HOME\}|env:(?:HOME|USERPROFILE)\b)/i.test(target)) {
+    const { abs } = locate(target, ctx);
+    ctx.visited = [...ctx.visited, ctx.cwd];
+    ctx.cwd = abs;
+  }
 }
 
 /** Argumentos a partir do pacote em `npx <pacote>`, `npm exec -- <pacote>`, `pnpm dlx <pacote>`...; null se não for o caso. */
@@ -318,11 +352,44 @@ function inspectRead(path) {
 
 function inspectWrite(target, ctx) {
   if (!target || /^(?:\/dev\/|\$null$|nul$)/i.test(target)) return null;
-  const { rels, outside } = locate(target, ctx);
-  if (outside) return inspectRead(target);
+  const { abs, rels, outside } = locate(target, ctx);
+  if (outside) return inspectRead(target) ?? (isScratch(abs) || isClaudeWorkspace(abs, ctx) ? null : ask('Escrita fora do diretório do projeto: ' + target + '. Confirme.'));
   const found = strictest(rels.map(classify));
   if (found) return found;
   return rels.some(isSpec) ? ask('Alterar ou apagar specs pelo shell contorna a análise de asserções (' + rels[0] + '). Use Edit/Write ou confirme.') : null;
+}
+
+const isScratch = (abs) => [tmpdir(), '/tmp', '/var/tmp'].some((dir) => isInside(abs, dir));
+
+function inspectSearch(name, args, ctx) {
+  const secret = searchedSecret(name, args, ctx);
+  return secret && deny('Esta busca recursiva imprimiria o segredo ' + secret + ". Use a ferramenta Grep, rg sem -uu, ou --exclude/--exclude-dir (ex.: --exclude='.env*').");
+}
+
+/** Extrair um arquivo compactado grava arquivos que o guard não vê. */
+function inspectExtraction(name, args, ctx) {
+  let dir = null;
+  if (name === 'tar' || name === 'bsdtar') {
+    const extracts = /^-?[a-z]*x/i.test(args[0] ?? '') || hasShort(args, 'x', 'fC') || hasLong(args, '--extract', '--get');
+    if (extracts && !hasShort(args, 'O', 'fC') && !hasLong(args, '--to-stdout')) dir = optionValue(args, 'C', '--directory') ?? '.';
+  } else if (name === 'unzip') {
+    if (!hasShort(args, 'ltpvZz', 'dxP')) dir = optionValue(args, 'd') ?? '.';
+  } else if (name === 'expand-archive') {
+    dir = destination(args) ?? '.';
+  }
+  if (dir === null) return null;
+  return locate(dir, ctx).outside ? inspectWrite(dir, ctx) : ask('Extrair um arquivo compactado no projeto grava arquivos sem passar pela análise. Confirme.');
+}
+
+/** Valor de -o X, -oX, -ro X, --opcao X ou --opcao=X; undefined se a opção não aparece. */
+function optionValue(args, letter, long) {
+  for (const [i, arg] of args.entries()) {
+    if (long && arg === long) return args[i + 1];
+    if (long && arg.startsWith(long + '=')) return arg.slice(long.length + 1);
+    const short = /^-[A-Za-z]/.test(arg) ? arg.indexOf(letter) : -1;
+    if (short > 0) return arg.slice(short + 1) || args[i + 1];
+  }
+  return undefined;
 }
 
 /** Argumentos que podem ser caminhos lidos; ignora os que são texto (mensagem de commit, padrão de busca). */
@@ -332,7 +399,7 @@ function readCandidates(name, args) {
     list = args.filter((a, i) => !/^(?:-[a-zA-Z]*m|--message|--grep|-S|-G|--author)$/.test(args[i - 1] ?? ''));
   } else if (['grep', 'egrep', 'fgrep', 'rg', 'ag', 'select-string', 'sls', 'findstr'].includes(name) && !args.some((a) => /^-(?:e|f)$/.test(a))) {
     const pattern = args.findIndex((a) => !isFlag(a));
-    list = args.filter((_, i) => i !== pattern);
+    list = args.filter((a, i) => i !== pattern && !/^--exclude(?:-dir)?=/.test(a));
   }
   return list.flatMap((a) => (isFlag(a) || /^[\w.~^/-]+[:=]/.test(a) ? [a, a.slice(a.search(/[:=]/) + 1)] : [a])).map((a) => a.replace(/^@/, ''));
 }
@@ -348,7 +415,13 @@ function writeTargets(name, args) {
     case 'awk':
     case 'gawk':
       return args.some((a, i) => a === 'inplace' && /^(?:-i|--include)$/.test(args[i - 1] ?? '')) ? files : [];
+    case 'yq':
+      return inPlace ? files.slice(1) : [];
+    case 'sort':
+      return [optionValue(args, 'o', '--output')].filter((f) => f !== undefined);
     case 'tee':
+    case 'tee-object':
+    case 'sponge':
     case 'truncate':
     case 'shred':
     case 'rm':
@@ -357,10 +430,6 @@ function writeTargets(name, args) {
     case 'erase':
     case 'ri':
     case 'remove-item':
-    case 'mv':
-    case 'move':
-    case 'mi':
-    case 'move-item':
     case 'rename-item':
     case 'rni':
     case 'set-content':
@@ -372,23 +441,40 @@ function writeTargets(name, args) {
     case 'new-item':
     case 'ni':
       return files;
+    case 'mv':
+    case 'move':
+    case 'mi':
+    case 'move-item':
+      return [...files, ...copyTargets(name, args)];
     case 'cp':
     case 'copy':
     case 'cpi':
     case 'copy-item':
     case 'install':
     case 'ln':
-    case 'rsync': {
-      const dest = files.at(-1);
-      return dest === undefined ? [] : [dest, ...files.slice(0, -1).map((f) => dest.replace(/[\\/]+$/, '') + '/' + f.split(/[\\/]/).pop())];
-    }
+    case 'rsync':
+      return copyTargets(name, args);
     case 'dd':
       return args.filter((a) => a.startsWith('of=')).map((a) => a.slice(3));
-    case 'git':
-      return ['rm', 'mv'].includes(files[0]) ? files.slice(1) : [];
+    case 'git': {
+      const { args: [sub, ...rest], dir } = gitCommand(args);
+      return ['rm', 'mv'].includes(sub) ? operands(rest).map((f) => (dir ? dir + '/' + f : f)) : [];
+    }
     default:
       return [];
   }
+}
+
+/** PowerShell: valor de -Destination ou -DestinationPath, inclusive abreviados. */
+const destination = (args) => args.find((_, i) => /^-des\w*$/i.test(args[i - 1] ?? ''));
+
+/** Destino de uma cópia: o último operando ou a opção que o nomeia, e cada origem dentro dele. */
+function copyTargets(name, args) {
+  const dest = destination(args) ?? (['cp', 'mv', 'install', 'ln'].includes(name) ? optionValue(args, 't', '--target-directory') : undefined);
+  const files = operands(args);
+  const sources = dest === undefined ? files.slice(0, -1) : files.filter((f) => f !== dest);
+  const target = dest ?? files.at(-1);
+  return target === undefined ? [] : [target, ...sources.map((f) => target.replace(/[\\/]+$/, '') + '/' + f.split(/[\\/]/).pop())];
 }
 
 function inspectInlineCode(args, stdin, ctx) {
@@ -403,21 +489,32 @@ function inspectSnippet(code, writing, ctx) {
   const findings = [];
   for (const [path] of code.matchAll(/[\w.~@/\\-]*[./\\][\w./\\-]+/g)) {
     findings.push(inspectRead(path));
-    if (writes) findings.push(inspectWrite(path, ctx));
+    // Fora do projeto, o trecho casado pode ser uma regex ou URL, não um caminho.
+    if (writes && !locate(path, ctx).outside) findings.push(inspectWrite(path, ctx));
   }
   return strictest(findings);
 }
 
-function inspectGit(argv, ctx) {
+/** Separa as opções globais do Git: { args: [subcomando, ...], dir: valor de -C, configs: valores de -c e --config-env }. */
+function gitCommand(argv) {
   const args = [...argv];
+  const configs = [];
+  let dir = '';
   while (args.length && isFlag(args[0])) {
     const flag = args.shift();
-    if (['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--exec-path', '--config-env'].includes(flag)) {
-      const value = args.shift() ?? '';
-      if (/^core\.hookspath\b/i.test(value)) return deny('Redirecionar core.hooksPath desliga os hooks do Git e é proibido.');
-    }
+    const attached = /^--config-env=(.*)$/.exec(flag);
+    if (attached) configs.push(attached[1]);
+    if (!['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--exec-path', '--config-env'].includes(flag)) continue;
+    const value = args.shift() ?? '';
+    if (flag === '-C') dir = value;
+    else if (flag === '-c' || flag === '--config-env') configs.push(value);
   }
-  const [sub, ...rest] = args;
+  return { args, dir, configs };
+}
+
+function inspectGit(argv, ctx) {
+  const { args: [sub, ...rest], configs } = gitCommand(argv);
+  if (configs.some((c) => /^core\.hookspath\b/i.test(c))) return deny(HOOKS_PATH);
   const paths = operands(rest);
 
   if (hasGitLong(rest, '--no-verify') || (sub === 'commit' && hasShort(rest, 'n', 'mFCctuS'))) {
@@ -489,12 +586,17 @@ function inspectTooling(name, args) {
     return deny('Atualizar baselines visuais é ação exclusivamente humana. Relate o diff visual.');
   }
   if (name === 'vitest' && (hasShort(args, 'u', 'trc') || hasLong(args, '--update'))) return ask('Atualizar snapshots aceita o comportamento atual como correto. Confirme.');
+  if (!overridesConfig(name, args)) return null;
+  return ask('Opções que trocam a configuração do ' + name + ' contornam o gate. Use npm run lint ou confirme.');
+}
+
+function overridesConfig(name, args) {
   const overrides = {
     eslint: hasShort(args, 'c', 'fo') || hasLong(args, '--config', '--rule', '--no-config-lookup', '--no-eslintrc', '--rulesdir', '--plugin', '--parser', '--no-ignore', '--ignore-pattern', '--suppress-all', '--suppress-rule'),
     stylelint: hasShort(args, 'c', 'fo') || hasLong(args, '--config', '--config-basedir', '--custom-syntax', '--ignore-path', '--ignore-pattern'),
     prettier: hasLong(args, '--config', '--no-config', '--ignore-path', '--plugin'),
   };
-  return overrides[name] ? ask('Opções que trocam a configuração do ' + name + ' contornam o gate. Use npm run lint ou confirme.') : null;
+  return overrides[name] ?? false;
 }
 
 const INSTALLS = /^(?:i|in|ins|inst|insta|instal|install|isnt|isnta|isntal|isntall|add|un|uninstall|unlink|remove|rm|r|up|update|upgrade|udpate|dedupe|ddp|link|ln|publish|unpublish|set|set-script|dlx)$/;
@@ -514,7 +616,16 @@ function inspectPackageManager(name, argv) {
   const args = withoutGlobalFlags(argv);
   const [sub, action] = args;
   if (sub === 'create' || (['init', 'innit'].includes(sub) && operands(args)[1])) return ask(name + ' ' + sub + ' baixa e executa um pacote. Exige aprovação humana.');
-  if (['run', 'run-script'].includes(sub) && action === 'lint:baseline') return ask('Gerar a baseline aceita todas as violações atuais do lint. Exige aprovação humana.');
+  // pnpm, yarn e bun rodam um script pelo nome, sem "run". npm run lint -- --rule x repassa a opção ao lint.
+  const runs = ['run', 'run-script'].includes(sub);
+  const script = runs ? operands(args)[1] : sub;
+  if ((runs || name !== 'npm') && /^(?:lint|format)(?::|$)/.test(script ?? '')) {
+    if (script === 'lint:baseline') return ask('Gerar a baseline aceita todas as violações atuais do lint. Exige aprovação humana.');
+    const passed = args.slice(args.indexOf(script) + 1);
+    if (['eslint', 'stylelint', 'prettier'].some((tool) => overridesConfig(tool, passed))) {
+      return ask('Opções que trocam a configuração do lint contornam o gate. Rode npm run ' + script + ' sem elas ou confirme.');
+    }
+  }
   if (hasLong(args, '--frozen-lockfile', '--immutable')) return null;
   const mutates = INSTALLS.test(sub ?? '') || (sub === 'pkg' && action !== 'get') || (sub === 'audit' && action === 'fix') || (sub === 'config' && ['set', 'delete'].includes(action));
   return mutates ? ask(name + ' ' + sub + ' altera dependências ou scripts. Exige aprovação humana.') : null;

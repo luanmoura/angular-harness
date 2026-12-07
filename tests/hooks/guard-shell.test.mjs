@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { cpSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { evaluate } from '../../.claude/hooks/lib/policy.mjs';
 import { HOOKS_DIR, REPO_ROOT, runHook, tempProject } from '../helpers.mjs';
 
@@ -355,6 +355,130 @@ table('PowerShell: uso comum de .NET continua livre', 'pass', [
   '[IO.File]::ReadAllText("package.json")',
   'Start-Process npm -ArgumentList "run","verify"',
 ], 'PowerShell');
+
+table('cd em subshell não muda o diretório do resto do comando', 'ask', [
+  '(cd docs && ls); echo x > .claude/settings.json',
+  'x=$(cd docs && pwd); echo x > .claude/settings.json',
+  'echo "$(cd docs && pwd)"; echo x > .claude/settings.json',
+  '(cd docs; (cd adr; ls)); echo x > .claude/settings.json',
+]);
+
+table('acompanha cd dentro do subshell, cd - e a pilha de diretórios', 'deny', [
+  '(cd src && echo x > gen/api.ts)',
+  'cd src && (echo x > gen/api.ts)',
+  'cd src && echo "$(tee gen/api.ts)"',
+  'cd docs; cd -; echo x > src/gen/api.ts',
+  'pushd docs; popd; echo x > src/gen/api.ts',
+  'pushd docs && pushd adr && popd && popd && echo x > src/gen/api.ts',
+]);
+
+table('PowerShell: cd entre parênteses vale para o resto do comando', 'deny', ['(cd src); Set-Content gen/api.ts x', 'sl src; Set-Content gen/api.ts x', 'Push-Location docs; Pop-Location; Set-Content src/gen/api.ts x'], 'PowerShell');
+
+table('reconhece o destino em qualquer posição e por qualquer opção', 'ask', [
+  'cp -t .claude/hooks /tmp/x.mjs',
+  'cp -rt .claude/hooks /tmp/x',
+  'cp --target-directory=.claude/hooks /tmp/x.mjs',
+  'cp --target-directory .claude/hooks /tmp/x.mjs',
+  'install -t .husky /tmp/pre-commit',
+  'ln -s -t . /tmp/package.json',
+  'mv /tmp/package.json .',
+  'mv -t . /tmp/package.json',
+  'sort -o package.json /tmp/x',
+  'sort /tmp/x --output=package.json',
+  'cat /tmp/x | sponge package.json',
+  "yq -i '.scripts.verify = 1' package.json",
+]);
+
+table('PowerShell: parâmetro com dois-pontos e destino nomeado', 'ask', [
+  'Set-Content -Path:eslint.config.mjs -Value:x',
+  '"x" | Tee-Object -FilePath eslint.config.mjs',
+  'Copy-Item -Destination package.json -Path x.json',
+  'Copy-Item x.json -Destination:package.json',
+], 'PowerShell');
+
+table('pede aprovação para extrair um arquivo compactado dentro do projeto', 'ask', [
+  'tar -xzf /tmp/x.tgz',
+  'tar xf /tmp/x.tar',
+  'tar -xf /tmp/x.tar -C src',
+  'tar --extract --file=/tmp/x.tar --directory=src',
+  'unzip /tmp/x.zip',
+  'unzip -o /tmp/x.zip -d src',
+]);
+
+table('PowerShell: Expand-Archive só é livre para a pasta temporária', 'ask', ['Expand-Archive /tmp/x.zip', 'Expand-Archive /tmp/x.zip -DestinationPath src'], 'PowerShell');
+table('PowerShell: extrair para a pasta temporária é livre', 'pass', ['Expand-Archive /tmp/x.zip -DestinationPath $env:TEMP/x'], 'PowerShell');
+
+table('criar, listar ou extrair para a pasta temporária continua livre', 'pass', [
+  'tar -czf dist.tgz dist',
+  'tar -tf /tmp/x.tar',
+  'tar -xf /tmp/x.tar -C /tmp/x',
+  'unzip -l /tmp/x.zip',
+  'unzip /tmp/x.zip -d /tmp/x',
+  'sort package.json',
+  "yq '.scripts' package.json",
+  'cp -t /tmp package.json',
+  'tar -xf x.tar -C "$TMPDIR/x"',
+]);
+
+table('opções não escondem o script nem a troca de configuração', 'ask', [
+  'npm run --silent lint:baseline',
+  'npm run -s lint:baseline',
+  'pnpm lint:baseline',
+  'yarn lint:baseline',
+  'pnpm run lint:baseline',
+  'npm run lint -- --suppress-all',
+  'npm run lint -- --rule "no-console: off"',
+  'npm run lint:ts -- -c /tmp/x.mjs',
+  'npm run format:check -- --ignore-path /tmp/x',
+  'pnpm lint --suppress-all',
+]);
+
+table('opções comuns dos scripts de lint continuam livres', 'pass', ['npm run lint -- --fix', 'npm run lint', 'npm run format', 'pnpm lint', 'npm run test:ci -- -c x']);
+
+table('nega desligar hooks do Git por configuração indireta', 'deny', [
+  'git --config-env=core.hooksPath=X commit -m x',
+  'git --config-env core.hooksPath=X commit -m x',
+  'GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/dev/null git commit -m x',
+  'export GIT_CONFIG_KEY_0=core.hooksPath',
+  "GIT_CONFIG_PARAMETERS=\"'core.hookspath=/dev/null'\" git commit -m x",
+  'env -S "HUSKY=0 git commit -m x"',
+  'env -S "git push --force"',
+  'env "-Sgit push --force"',
+  'env --split-string="git push --force"',
+  'env -i -vS "git push" --force',
+]);
+
+table('git -C não esconde o arquivo alterado', 'deny', ['git -C . rm src/gen/api.ts', 'git -C src mv gen/api.ts x.ts']);
+
+table('nega o arquivo de segredo com ponto ou stream no fim (Windows)', 'deny', ['cat .env.', 'cat .env::$DATA', 'cat .env.local.']);
+
+test('escrita do shell fora do projeto pede aprovação', async (t) => {
+  // Raiz que não existe: a suíte pode rodar dentro da pasta temporária, que é liberada.
+  const root = resolve('/harness-inexistente/projeto');
+  const decideAt = (command, tool_name = 'Bash') => evaluate({ tool_name, tool_input: { command } }, { root })?.decision ?? 'pass';
+  for (const command of ['echo x > ../outro/a.ts', 'echo x >> ~/.bashrc', 'echo x > $HOME/.bashrc', 'cp a.ts ../outro/', 'rm ~/notas.txt', 'cd .. && echo x > a.ts', 'cd && echo x > a.ts', 'tar -xf /tmp/x.tar -C ~/x']) {
+    await t.test(command, () => assert.equal(decideAt(command), 'ask'));
+  }
+  for (const command of ['echo x > /tmp/a.txt', 'cp a.ts /tmp/', 'echo x > ~/.claude/plans/a.md', 'echo x > a.ts', 'ls > /dev/null', "node -e \"fs.writeFileSync('a.txt', x.replace(/a/b, '../c'))\""]) {
+    await t.test(command, () => assert.equal(decideAt(command), 'pass'));
+  }
+  await t.test('PowerShell', () => assert.equal(decideAt('Set-Content $env:USERPROFILE\\x.txt y', 'PowerShell'), 'ask'));
+});
+
+test('busca recursiva que imprimiria um segredo é negada, com alternativa', async (t) => {
+  const root = tempProject(t, { 'src/a.ts': 'x', 'docs/a.md': 'x', 'apps/api/.env': 'SINTETICO=1', 'apps/api/a.ts': 'x', 'node_modules/x/.env': 'x' });
+  const run = (command) => evaluate({ tool_name: 'Bash', tool_input: { command } }, { root });
+  for (const command of ['grep -r KEY .', 'grep -rn KEY', 'grep -R KEY apps', 'grep --recursive -e KEY', 'grep -rn KEY --exclude-dir=src .', 'rg -uu KEY', 'rg --hidden --no-ignore KEY apps', 'cd apps && grep -r KEY .']) {
+    await t.test(command, () => {
+      const result = run(command);
+      assert.equal(result?.decision, 'deny');
+      assert.match(result.reason, /apps\/api\/\.env.*--exclude/s);
+    });
+  }
+  for (const command of ['grep -rn KEY src', 'grep -rn KEY src docs', "grep -rn KEY --include='*.ts' .", "grep -rn KEY --exclude='.env*' .", 'grep -rl KEY .', 'grep -r KEY --exclude-dir=api .', 'rg KEY', 'rg -u KEY', 'grep KEY src/a.ts', 'git grep KEY']) {
+    await t.test(command, () => assert.equal(run(command), null));
+  }
+});
 
 test('falha fechado: biblioteca quebrada bloqueia (exit 2), mesmo em versões do Claude Code sem onFailure', async (t) => {
   for (const hook of ['guard-pretool.mjs', 'readonly-git.mjs']) {

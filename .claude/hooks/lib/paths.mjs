@@ -2,6 +2,7 @@
 // Todas as regras ignoram caixa: Windows e macOS resolvem `.ENV` e `.env` para o mesmo arquivo.
 
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 
 const SECRET = [
@@ -53,21 +54,25 @@ const ASK = [
 export const isSpec = (file) => /\.(spec|test)\.[cm]?tsx?$/i.test(file);
 
 export function isSecret(path) {
-  const p = String(path).replaceAll('\\', '/').replace(/\/+$/, '/');
+  // O Windows abre ".env." e ".env::$DATA" como ".env".
+  const p = String(path).replaceAll('\\', '/').replace(/\/+$/, '/').replace(/::\$DATA$/i, '').replace(/(?<=[^./\s])[. ]+$/, '');
   return SECRET.some((re) => re.test(p));
+}
+
+/** Nome de arquivo casa com o glob do shell? Glob malformado não casa com nada. */
+export function matchesGlob(name, glob) {
+  const pattern = glob.replace(/[.+^$(){}|\\]/g, '\\$&').replaceAll('*', '.*').replaceAll('?', '.').replaceAll('[!', '[^');
+  try {
+    return new RegExp('^' + pattern + '$', 'i').test(name);
+  } catch {
+    return false;
+  }
 }
 
 /** O glob do shell (.en*, .e??, .[e]nv) pode se expandir para um arquivo .env. */
 export function globsSecret(path) {
   const base = String(path).split(/[\\/]/).pop();
-  if (!/^\.(?!\**$).*[*?[]/.test(base)) return false;
-  const pattern = base.replace(/[.+^$(){}|\\]/g, '\\$&').replaceAll('*', '.*').replaceAll('?', '.').replaceAll('[!', '[^');
-  try {
-    const glob = new RegExp('^' + pattern + '$', 'i');
-    return ENV_FILES.some((file) => glob.test(file));
-  } catch {
-    return false;
-  }
+  return /^\.(?!\**$).*[*?[]/.test(base) && ENV_FILES.some((file) => matchesGlob(file, base));
 }
 
 /** Classifica um caminho relativo ao projeto: { decision: 'deny' | 'ask', reason } ou null. */
@@ -94,10 +99,13 @@ function realPath(abs) {
   return join(realpathSync.native(current), ...missing);
 }
 
-/** Git Bash escreve C:\x como /c/x. */
+/** Git Bash escreve C:\x como /c/x e monta a pasta temporária do usuário em /tmp. */
 function fromMsys(path) {
-  return process.platform === 'win32' ? path.replace(/^\/([a-z])(?=\/|$)/i, '$1:') : path;
+  return process.platform === 'win32' ? path.replace(/^\/tmp(?=\/|$)/, () => tmpdir()).replace(/^\/([a-z])(?=\/|$)/i, '$1:') : path;
 }
+
+const HOME = /^(?:~|\$HOME|\$\{HOME\}|\$env:(?:USERPROFILE|HOME)|%USERPROFILE%)(?=[\\/]|$)/i;
+const TEMP = /^(?:\$(?:env:)?(?:TMPDIR|TEMP|TMP)|\$\{(?:TMPDIR|TEMP|TMP)\}|%TE?MP%)(?=[\\/]|$)/i;
 
 export function isInside(abs, dir) {
   const rel = relative(dir, abs);
@@ -136,8 +144,8 @@ export function projectRoot(path, base) {
 
 /** Devolve as formas do caminho relativas à raiz (literal e após symlinks) e se alguma sai do projeto. */
 export function locate(raw, { root, cwd = root, home = '' }) {
-  let path = fromMsys(raw);
-  if (home && /^~(?=[\\/]|$)/.test(path)) path = home + path.slice(1);
+  const expanded = fromMsys(raw).replace(TEMP, () => tmpdir());
+  const path = home ? expanded.replace(HOME, () => home) : expanded;
   const abs = resolve(cwd, path);
   const real = realPath(abs);
   const absRoot = projectRoot(abs, resolve(root));

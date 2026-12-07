@@ -2,8 +2,8 @@
 // Objetivo: analisar o que será EXECUTADO, sem confundir com texto entre aspas, comentários ou heredocs.
 // Não é um interpretador: variáveis, globs e scripts em arquivo não são expandidos.
 //
-// parseShell(cmd) -> [{ argv: string[], redirects: [{ op: '>' | '<', target }], stdin: string }]
-// Subcomandos em $(...), crases e subshells entram na mesma lista.
+// parseShell(cmd) -> [{ argv: string[], redirects: [{ op: '>' | '<', target }], stdin: string, scope: { parent } }]
+// Subcomandos em $(...), crases e subshells entram na mesma lista; `scope` identifica o subshell, que tem o próprio diretório atual.
 
 const isSpace = (c) => c === ' ' || c === '\t' || c === '\r';
 
@@ -30,20 +30,22 @@ function readUntil(text, start, end) {
   return i === -1 ? [text.slice(start), text.length] : [text.slice(start, i), i + end.length];
 }
 
-export function parseShell(source, dialect = 'bash') {
+export function parseShell(source, dialect = 'bash', parent = null) {
   const text = String(source);
   const ps = dialect === 'powershell';
   const escape = ps ? '`' : '\\';
   const commands = [];
   const heredocs = [];
+  const top = { parent };
 
+  let scope = top;
   let command = newCommand();
   let token = null; // null = nenhum token aberto; '' = token vazio explícito ("")
   let redirect = null;
   let i = 0;
 
   function newCommand() {
-    return { argv: [], redirects: [], stdin: '' };
+    return { argv: [], redirects: [], stdin: '', scope };
   }
   function endToken() {
     if (token === null) return;
@@ -62,7 +64,7 @@ export function parseShell(source, dialect = 'bash') {
     command = newCommand();
   }
   function nested(inner) {
-    commands.push(...parseShell(inner, dialect));
+    commands.push(...parseShell(inner, dialect, scope));
   }
   const append = (s) => {
     token = (token ?? '') + s;
@@ -211,6 +213,10 @@ export function parseShell(source, dialect = 'bash') {
 
     if (c === ';' || c === '&' || c === '|' || c === '(' || c === ')' || (ps && (c === '{' || c === '}'))) {
       endCommand();
+      // No PowerShell, parênteses só agrupam. No Bash, o ")" sem par é de um padrão de case.
+      if (!ps && c === '(') scope = { parent: scope };
+      else if (!ps && c === ')' && scope !== top) scope = scope.parent;
+      command.scope = scope;
       i++;
       continue;
     }
