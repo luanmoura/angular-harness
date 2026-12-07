@@ -1,0 +1,84 @@
+{
+  "color": {
+    "$type": "color",
+    "blue": {
+      "500": { "$value": "#3b82f6" },
+      "600": { "$value": "#2563eb" },
+      "700": { "$value": "#1d4ed8" }
+    },
+    "neutral": {
+      "0": { "$value": "#ffffff" },
+      "50": { "$value": "#f8fafc" },
+      "200": { "$value": "#e2e8f0" },
+      "700": { "$value": "#334155" },
+      "900": { "$value": "#0f172a" }
+    },
+    "red": {
+      "700": { "$value": "#b91c1c" }
+    },
+    "green": {
+      "700": { "$value": "#15803d" }
+    },
+    "action": {
+      "primary": {
+        "$value": "{color.blue.600}",
+        "$description": "Fundo da ação principal (CTA). Contraste >= 4.5:1 com action.fg."
+      },
+      "primary-hover": { "$value": "{color.blue.700}" },
+      "fg": {
+        "$value": "{color.neutral.0}",
+        "$description": "Texto e ícones sobre color.action.primary."
+      }
+    },
+    "text": {
+      "default": { "$value": "{color.neutral.900}" },
+      "muted": { "$value": "{color.neutral.700}" }
+    },
+    "surface": {
+      "default": { "$value": "{color.neutral.0}" },
+      "raised": { "$value": "{color.neutral.50}" }
+    },
+    "border": {
+      "subtle": { "$value": "{color.neutral.200}" },
+      "focus": {
+        "$value": "{color.blue.600}",
+        "$description": "Anel :focus-visible (>= 2px, contraste >= 3:1 sobre surface)."
+      }
+    },
+    "feedback": {
+      "danger": { "$value": "{color.red.700}" },
+      "success": { "$value": "{color.green.700}" }
+    }
+  },
+  "space": {
+    "$type": "dimension",
+    "1": { "$value": "4px" },
+    "2": { "$value": "8px" },
+    "3": { "$value": "12px" },
+    "4": { "$value": "16px" },
+    "5": { "$value": "24px" },
+    "6": { "$value": "32px" },
+    "7": { "$value": "48px" },
+    "8": { "$value": "64px" }
+  },
+  "radius": {
+    "$type": "dimension",
+    "sm": { "$value": "4px" },
+    "md": { "$value": "8px" },
+    "lg": { "$value": "12px" },
+    "full": { "$value": "9999px" }
+  },
+  "font-size": {
+    "$type": "dimension",
+    "sm": { "$value": "0.875rem" },
+    "md": { "$value": "1rem" },
+    "lg": { "$value": "1.25rem" },
+    "xl": { "$value": "1.5rem" }
+  },
+  "button": {
+    "$type": "color",
+    "bg": { "$value": "{color.action.primary}" },
+    "bg-hover": { "$value": "{color.action.primary-hover}" },
+    "fg": { "$value": "{color.action.fg}" }
+  }
+}

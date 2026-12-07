@@ -1,0 +1,39 @@
+import { ErrorHandler, Injectable } from '@angular/core';
+
+// Scrubber de PII para telemetria e logs de erro (LGPD/GDPR).
+// Garante que e-mails, CPFs, JWTs, Bearer tokens e query params sensíveis nunca saiam do cliente.
+const EMAIL_RE = /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g;
+const CPF_RE = /\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b/g;
+const JWT_RE = /\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g;
+const BEARER_RE = /\bBearer\s+[A-Za-z0-9._~+/=-]+/gi;
+const SENSITIVE_QUERY_RE = /([?&](?:token|access_token|auth|key|password|cpf|email)=)[^&\s#]+/gi;
+
+export function scrubPii(input: string): string {
+  return input
+    .replace(JWT_RE, '[REDACTED_JWT]')
+    .replace(BEARER_RE, 'Bearer [REDACTED_TOKEN]')
+    .replace(EMAIL_RE, '[REDACTED_EMAIL]')
+    .replace(CPF_RE, '[REDACTED_CPF]')
+    .replace(SENSITIVE_QUERY_RE, '$1[REDACTED]');
+}
+
+export function normalizeRoute(pathname: string): string {
+  return pathname
+    .replace(/\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, '/:uuid')
+    .replace(/\/\d+(?=\/|$)/g, '/:id');
+}
+
+@Injectable()
+export class TelemetryErrorHandler implements ErrorHandler {
+  handleError(error: unknown): void {
+    const rawMessage = error instanceof Error ? error.message : String(error);
+    const payload = {
+      message: scrubPii(rawMessage),
+      route: typeof location !== 'undefined' ? normalizeRoute(location.pathname) : 'unknown',
+      timestamp: new Date().toISOString(),
+    };
+
+    // Substitua pelo exporter OpenTelemetry / endpoint redigido do projeto
+    console.error('[TelemetryError]', payload);
+  }
+}

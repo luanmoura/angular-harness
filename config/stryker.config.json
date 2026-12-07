@@ -1,0 +1,20 @@
+{
+  "$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
+  "testRunner": "vitest",
+  "vitest": {
+    "configFile": "vitest.domain.config.ts"
+  },
+  "mutate": ["src/app/core/domain/**/*.ts", "!src/app/**/*.spec.ts"],
+  "checkers": ["typescript"],
+  "tsconfigFile": "tsconfig.app.json",
+  "ignorePatterns": ["dist", ".angular", "reports", "playwright-report", "test-results", ".claude", "docs"],
+  "reporters": ["clear-text", "html", "json"],
+  "thresholds": {
+    "high": 85,
+    "low": 70,
+    "break": 60
+  },
+  "incremental": true,
+  "incrementalFile": "reports/stryker-incremental.json",
+  "concurrency": "50%"
+}

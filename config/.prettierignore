@@ -1,0 +1,9 @@
+dist
+.angular
+coverage
+reports
+playwright-report
+test-results
+src/gen
+src/styles/tokens.css
+package-lock.json
