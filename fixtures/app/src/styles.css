@@ -1,0 +1,14 @@
+@import url('./styles/tokens.css');
+
+body {
+  margin: 0;
+  font-family: system-ui, sans-serif;
+  font-size: var(--font-size-md);
+  color: var(--color-text-default);
+  background-color: var(--color-surface-default);
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-border-focus);
+  outline-offset: 2px;
+}

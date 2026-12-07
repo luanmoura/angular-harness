@@ -1,0 +1,8 @@
+header,
+main {
+  padding: var(--space-4);
+}
+
+a {
+  color: var(--color-action-primary);
+}

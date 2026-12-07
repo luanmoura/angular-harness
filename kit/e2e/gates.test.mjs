@@ -1,0 +1,274 @@
+// Prova do harness contra as ferramentas reais (ESLint, Stylelint, ngc, Vitest, ng build):
+// o app de referência passa, e cada violação que a documentação promete barrar é barrada.
+//   node --test kit/e2e/gates.test.mjs
+// HARNESS_WORKSPACE=<pasta> reaproveita o node_modules entre execuções.
+import test, { after, before } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { assemble, npm, withFiles } from '../lib/workspace.mjs';
+
+const reuse = process.env.HARNESS_WORKSPACE;
+let dir;
+before(() => {
+  dir = assemble(reuse ?? mkdtempSync(join(tmpdir(), 'harness-fixture-')));
+});
+after(() => {
+  if (!reuse && dir) rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
+});
+
+const gate = (name) => npm(dir, ['run', '--silent', name]);
+const output = (run) => run.stdout + run.stderr;
+
+test('o app de referência passa em npm run verify', () => {
+  const run = npm(dir, ['run', 'verify']);
+  assert.equal(run.status, 0, output(run).slice(-4000));
+});
+
+test('o doctor aprova o projeto instalado', () => {
+  const run = spawnSync(process.execPath, ['scripts/harness-doctor.mjs', '--skip-tests'], { cwd: dir, encoding: 'utf8' });
+  assert.equal(run.status, 0, run.stdout);
+});
+
+// ---------------------------------------------------------------------------------------------------- ESLint
+
+const component = (body, { imports = '', meta = "template: ''" } = {}) =>
+  `import { Component } from '@angular/core';\n${imports}\n@Component({ selector: 'app-probe', ${meta} })\nexport class Probe {\n${body}\n}\n`;
+const FEATURE = 'src/app/features/invoices/';
+
+/** arquivo -> [conteúdo, regra esperada, trecho da mensagem]. Sem regra: código correto, não pode ter nenhum erro. */
+const TS_PROBES = {
+  [FEATURE + 'probe-subscribe.ts']: [
+    component('  constructor() {\n    of(1).subscribe();\n  }', { imports: "import { of } from 'rxjs';" }),
+    'no-restricted-syntax', /subscribe\(\) sem encerramento/,
+  ],
+  [FEATURE + 'probe-timer.ts']: [
+    component('  constructor() {\n    setTimeout(() => undefined, 1);\n  }'),
+    'no-restricted-syntax', /Timer cru/,
+  ],
+  [FEATURE + 'probe-effect.ts']: [
+    component('  readonly a = signal(1);\n  readonly b = signal(1);\n  constructor() {\n    effect(() => {\n      this.b.set(this.a());\n    });\n  }', {
+      imports: "import { effect, signal } from '@angular/core';",
+    }),
+    'no-restricted-syntax', /effect\(\) não propaga estado/,
+  ],
+  [FEATURE + 'data-access/probe-subject.ts']: [
+    "import { BehaviorSubject } from 'rxjs';\nexport const filter = new BehaviorSubject('');\n",
+    'no-restricted-syntax', /BehaviorSubject/,
+  ],
+  [FEATURE + 'probe-bypass.ts']: [
+    component("  private readonly dom = inject(DomSanitizer);\n  readonly html = this.dom.bypassSecurityTrustHtml('<b>x</b>');", {
+      imports: "import { inject } from '@angular/core';\nimport { DomSanitizer } from '@angular/platform-browser';",
+    }),
+    'no-restricted-syntax', /bypassSecurityTrust/,
+  ],
+  [FEATURE + 'probe-eager.ts']: [
+    component('', {
+      imports: "import { ChangeDetectionStrategy } from '@angular/core';",
+      meta: "template: '', changeDetection: ChangeDetectionStrategy.Eager",
+    }),
+    'no-restricted-syntax', /OnPush é obrigatório/,
+  ],
+  [FEATURE + 'probe-input-decorator.ts']: [
+    component("  @Input() name = '';", { imports: "import { Input } from '@angular/core';" }),
+    '@angular-eslint/prefer-signals', /./,
+  ],
+  [FEATURE + 'probe-inner-html.ts']: [
+    component("  readonly html = '';", { meta: "template: '<p [innerHTML]=\"html\"></p>'" }),
+    'no-restricted-syntax', /innerHTML/,
+  ],
+  [FEATURE + 'probe-click-div.ts']: [
+    component('  done = false;\n  go(): void {\n    this.done = true;\n  }', { meta: "template: '<div (click)=\"go()\">x</div>'" }),
+    '@angular-eslint/template/click-events-have-key-events', /./,
+  ],
+  [FEATURE + 'ui/probe-ui-service.ts']: [
+    component('  readonly router = inject(Router);', {
+      imports: "import { inject } from '@angular/core';\nimport { Router } from '@angular/router';",
+    }),
+    'no-restricted-syntax', /ui\/ não injeta services/,
+  ],
+  [FEATURE + 'ui/probe-ui-api.ts']: [
+    "export { InvoicesApi } from '../data-access/invoices.api';\n",
+    'harness/boundaries', /ui\/ só importa tipos/,
+  ],
+  [FEATURE + 'probe-http.ts']: ["export { HttpClient } from '@angular/common/http';\n", 'harness/boundaries', /HTTP vive apenas/],
+  'src/app/features/other/probe-cross.ts': [
+    "export { toInvoiceStatus } from '../invoices/data-access/invoice.model';\n",
+    'harness/boundaries', /arquivos internos de outra/,
+  ],
+  [FEATURE + 'ui/probe-ui-api-alias.ts']: [
+    "export { InvoicesApi } from '@app/features/invoices/data-access/invoices.api';\n",
+    'harness/boundaries', /ui\/ só importa tipos/,
+  ],
+  'src/app/features/other/probe-cross-alias.ts': [
+    "export { toInvoiceStatus } from '@app/features/invoices/data-access/invoice.model';\n",
+    'harness/boundaries', /arquivos internos de outra/,
+  ],
+  [FEATURE + 'ui/probe-ok-alias.ts']: ["export type { InvoiceStatus } from '@app/features/invoices/data-access/invoice.model';\n"],
+  'projects/admin/src/app/core/probe-project.ts': [
+    "export { page } from '../features/users/page';\n",
+    'harness/boundaries', /não pode depender de features/,
+  ],
+  'projects/admin/src/app/features/users/probe-project-subject.ts': [
+    "import { BehaviorSubject } from 'rxjs';\nexport const filter = new BehaviorSubject('');\n",
+    'no-restricted-syntax', /BehaviorSubject/,
+  ],
+  'src/app/core/domain/probe-domain.ts': ["export { signal } from '@angular/core';\n", 'harness/boundaries', /TypeScript puro/],
+  'src/app/core/probe-core.ts': [
+    "export { InvoiceList } from '../features/invoices/invoice-list';\n",
+    'harness/boundaries', /não pode depender de features/,
+  ],
+  'src/app/core/probe-ts-ignore.ts': ["// @ts-ignore\nexport const n: number = 'x';\n", '@typescript-eslint/ban-ts-comment', /./],
+  'src/app/core/probe-any.ts': [
+    'export const parse = (value: any): string => String(value);\n',
+    '@typescript-eslint/no-explicit-any', /./,
+  ],
+  'src/app/core/probe-skip.spec.ts': [
+    "it.skip('x', () => {\n  expect(1 + 1).toBe(2);\n});\n",
+    'no-restricted-syntax', /pulados/,
+  ],
+  'src/app/core/probe-literal.spec.ts': [
+    "it('x', () => {\n  expect(true).toBe(true);\n});\n",
+    'no-restricted-syntax', /literal sempre passa/,
+  ],
+  'src/app/core/probe-skip-option.spec.ts': [
+    "it('x', { skip: true }, () => {\n  expect(1 + 1).toBe(2);\n});\n",
+    'no-restricted-syntax', /pulados/,
+  ],
+  'src/app/core/probe-empty-table.spec.ts': [
+    "it.each([])('x', () => {\n  expect(1 + 1).toBe(2);\n});\n",
+    'no-restricted-syntax', /Tabela vazia/,
+  ],
+  [FEATURE + 'probe-ok-subscribe.ts']: [
+    component(
+      '  protected readonly count = signal(0);\n  constructor() {\n    interval(1000)\n      .pipe(takeUntilDestroyed())\n      .subscribe((n) => {\n        this.count.set(n);\n      });\n  }',
+      {
+        imports:
+          "import { signal } from '@angular/core';\nimport { takeUntilDestroyed } from '@angular/core/rxjs-interop';\nimport { interval } from 'rxjs';",
+      },
+    ),
+  ],
+  [FEATURE + 'ui/probe-ok-ui.ts']: [
+    component(
+      '  readonly status = input<InvoiceStatus>();\n  readonly picked = output();\n  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);\n  focus(): void {\n    this.host.nativeElement.focus();\n  }',
+      {
+        imports:
+          "import { ElementRef, inject, input, output } from '@angular/core';\nimport { InvoiceStatus } from '../data-access/invoice.model';",
+      },
+    ),
+  ],
+};
+
+test('ESLint barra cada violação prometida e aceita o código correto', async (t) => {
+  const files = Object.fromEntries(Object.entries(TS_PROBES).map(([name, [content]]) => [name, content]));
+  // Alias no tsconfig e um segundo projeto no workspace, que o app de referência não tem.
+  const support = {
+    'tsconfig.json': readFileSync(join(dir, 'tsconfig.json'), 'utf8').replace('"compilerOptions": {', '"compilerOptions": { "paths": { "@app/*": ["./src/app/*"] },'),
+    'projects/admin/tsconfig.json': '{ "extends": "../../tsconfig.json", "files": [], "include": ["src/**/*.ts"], "references": [] }',
+    'projects/admin/src/app/features/users/page.ts': 'export const page = 1;\n',
+  };
+  const run = withFiles(dir, { ...files, ...support }, () => {
+    assert.notEqual(gate('lint:ts').status, 0, 'npm run lint:ts deveria falhar');
+    const args = ['node_modules/eslint/bin/eslint.js', '--format', 'json', ...Object.keys(files)];
+    return spawnSync(process.execPath, args, { cwd: dir, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  });
+  assert.ok(run.stdout.startsWith('['), output(run));
+  const results = JSON.parse(run.stdout);
+  for (const [name, [, rule, message]] of Object.entries(TS_PROBES)) {
+    await t.test(name, () => {
+      // Templates inline saem como resultado do mesmo arquivo.
+      const messages = results.filter((r) => r.filePath.replaceAll('\\', '/').includes(name)).flatMap((r) => r.messages);
+      const found = messages.map((m) => m.ruleId + ': ' + m.message);
+      if (!rule) return assert.deepEqual(found, []);
+      const hit = messages.some((m) => m.severity === 2 && m.ruleId === rule && message.test(m.message));
+      assert.ok(hit, 'esperava ' + rule + ' ' + message + ', veio: ' + (found.join(' | ') || 'nada'));
+    });
+  }
+});
+
+test('baseline do ESLint aceita as violações antigas, barra as novas e só encolhe', async (t) => {
+  const old = 'src/app/legacy/old.ts';
+  const violation = (name) => `export const ${name} = (value: any): string => String(value);\n`;
+  // withFiles restaura o projeto ao sair, então as execuções são feitas aqui e conferidas depois.
+  const runs = withFiles(dir, { [old]: violation('a') + violation('b'), 'eslint-suppressions.json': '{}' }, () => ({
+    baseline: gate('lint:baseline'),
+    lint: gate('lint:ts'),
+    sameFile: withFiles(dir, { [old]: violation('a') + violation('b') + violation('c') }, () => gate('lint:ts')),
+    otherFile: withFiles(dir, { 'src/app/legacy/other.ts': violation('c') }, () => gate('lint:ts')),
+    ...withFiles(dir, { [old]: violation('a') }, () => ({ stale: gate('lint:ts'), prune: gate('lint:prune'), pruned: gate('lint:ts') })),
+    regrown: gate('lint:ts'),
+  }));
+  const expected = {
+    baseline: ['gera a baseline', true],
+    lint: ['violação antiga passa', true],
+    sameFile: ['violação nova no mesmo arquivo reprova', false],
+    otherFile: ['violação nova em outro arquivo reprova', false],
+    stale: ['corrigir uma obriga a encolher a baseline', false],
+    prune: ['lint:prune encolhe', true],
+    pruned: ['depois de encolher, passa', true],
+    regrown: ['a violação corrigida não pode voltar', false],
+  };
+  for (const [key, [name, passes]] of Object.entries(expected)) {
+    await t.test(name, () => assert.equal(runs[key].status === 0, passes, output(runs[key])));
+  }
+});
+
+// ------------------------------------------------------------------------------------------------- Stylelint
+
+const CSS_PROBES = {
+  'cor hexadecimal': ['color: #ff0000;', /color-no-hex/],
+  'cor nomeada': ['color: red;', /color-named/],
+  'função de cor': ['background: rgb(0 0 0 / 50%);', /function-disallowed-list/],
+  'token primitivo em color': ['color: var(--color-blue-600);', /allowed-list/],
+  'token primitivo em shorthand': ['border: 1px solid var(--color-neutral-200);', /disallowed-list/],
+  'px solto em padding': ['padding: 13px;', /allowed-list/],
+  'tokens semânticos': [
+    'margin: 0 auto;\n  padding: var(--space-2) var(--space-4);\n  border: 1px solid var(--color-border-subtle);\n  color: var(--color-text-default);',
+    null,
+  ],
+};
+
+test('Stylelint barra valores crus e tokens primitivos, e aceita os semânticos', async (t) => {
+  for (const [name, [declaration, rule]] of Object.entries(CSS_PROBES)) {
+    await t.test(name, () => {
+      const run = withFiles(dir, { 'src/app/probe.css': `.probe {\n  ${declaration}\n}\n` }, () => gate('lint:css'));
+      if (rule) assert.match(output(run), rule);
+      assert.equal(run.status === 0, rule === null, output(run));
+    });
+  }
+});
+
+// ---------------------------------------------------------------------------------------------- demais gates
+
+const INVALID = {
+  'formatação fora do padrão': ['format:check', { 'src/app/probe.ts': 'export const a   = 1\n' }, /probe\.ts/],
+  'cor crua em template': ['lint:raw', { 'src/app/probe.html': '<p style="color: #123456">x</p>\n' }, /probe\.html/],
+  'erro de tipo': ['typecheck', { 'src/app/probe.ts': "export const n: number = 'x';\n" }, /probe\.ts/],
+  'índice sem checagem': ['typecheck', { 'src/app/probe.ts': 'export const f = (a: string[]): string => a[0];\n' }, /probe\.ts/],
+  'erro de tipo em spec': ['typecheck', { 'src/app/probe.spec.ts': "export const n: number = 'x';\n" }, /probe\.spec\.ts/],
+  'erro de tipo em template': [
+    'typecheck',
+    { 'src/app/probe.ts': component('  readonly name = 1;', { meta: "template: '{{ name.foo }}'" }) },
+    /foo/,
+  ],
+  'teste vermelho': ['test:ci', { 'src/app/probe.spec.ts': "it('x', () => {\n  expect([1].length).toBe(2);\n});\n" }, /probe\.spec\.ts/],
+};
+
+test('os demais gates reprovam', async (t) => {
+  for (const [name, [script, files, pattern]] of Object.entries(INVALID)) {
+    await t.test(script + ': ' + name, () => {
+      const run = withFiles(dir, files, () => gate(script));
+      assert.notEqual(run.status, 0, output(run));
+      assert.match(output(run), pattern);
+    });
+  }
+  await t.test('build:prod: CSS de componente acima do budget', () => {
+    const css = FEATURE + 'ui/invoice-table.css';
+    const bulk = Array.from({ length: 400 }, (_, i) => `.bulk-${i} { inline-size: ${i}px; }`).join('\n');
+    const run = withFiles(dir, { [css]: readFileSync(join(dir, css), 'utf8') + bulk }, () => gate('build:prod'));
+    assert.notEqual(run.status, 0, output(run));
+    assert.match(output(run), /budget/i);
+  });
+});

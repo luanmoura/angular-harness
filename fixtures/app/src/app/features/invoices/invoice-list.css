@@ -1,0 +1,14 @@
+h1 {
+  font-size: var(--font-size-xl);
+  margin: 0 0 var(--space-4);
+}
+
+label {
+  margin-inline-end: var(--space-2);
+}
+
+select,
+button {
+  min-block-size: 32px;
+  font-size: var(--font-size-md);
+}
