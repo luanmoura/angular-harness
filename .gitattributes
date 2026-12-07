@@ -1,0 +1,3 @@
+# LF em qualquer sistema: hook do Husky com CRLF não executa, e o Windows converte por padrão (core.autocrlf).
+* text=auto eol=lf
+*.ico binary

@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.angular/
+coverage/
+reports/
+.env
+.env.*
+!.env.example
+CLAUDE.local.md
+.claude/settings.local.json
+.claude/agent-memory-local/
+evals/results/
