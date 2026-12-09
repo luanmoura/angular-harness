@@ -22,12 +22,12 @@
     "action": {
       "primary": {
         "$value": "{color.blue.600}",
-        "$description": "Fundo da ação principal (CTA). Contraste >= 4.5:1 com action.fg."
+        "$description": "Background of the main action (CTA). Contrast >= 4.5:1 with action.fg."
       },
       "primary-hover": { "$value": "{color.blue.700}" },
       "fg": {
         "$value": "{color.neutral.0}",
-        "$description": "Texto e ícones sobre color.action.primary."
+        "$description": "Text and icons on color.action.primary."
       }
     },
     "text": {

@@ -1,12 +1,12 @@
 import { ErrorHandler, Injectable } from '@angular/core';
 
-// Scrubber de PII para telemetria e logs de erro (LGPD/GDPR).
-// Garante que e-mails, CPFs, JWTs, Bearer tokens e query params sensíveis nunca saiam do cliente.
+// PII scrubber for telemetry and error logs (LGPD/GDPR).
+// Makes sure e-mails, CPFs, JWTs, Bearer tokens and sensitive query params never leave the client.
 const EMAIL_RE = /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g;
 const CPF_RE = /\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b/g;
 const JWT_RE = /\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g;
 const BEARER_RE = /\bBearer\s+[A-Za-z0-9._~+/=-]+/gi;
-// Depois de "#" vêm os tokens do fluxo implícito do OAuth; depois de ";", os parâmetros de matriz do Router.
+// After "#" come the OAuth implicit flow tokens; after ";", the Router matrix parameters. "senha" is Portuguese for password.
 const SENSITIVE_PARAM_RE =
   /([?&#;](?:(?:access|refresh|id|auth|csrf|xsrf)_?token|token|jwt|auth|authorization|code|(?:client_?)?secret|(?:api_?)?key|password|passwd|pwd|senha|session(?:_?id)?|sid|otp|pin|cpf|cnpj|email)=)[^&\s#;]+/gi;
 
@@ -35,7 +35,7 @@ export class TelemetryErrorHandler implements ErrorHandler {
       timestamp: new Date().toISOString(),
     };
 
-    // Substitua pelo exporter OpenTelemetry / endpoint redigido do projeto
+    // Replace with the project's OpenTelemetry exporter / redacted endpoint
     console.error('[TelemetryError]', payload);
   }
 }

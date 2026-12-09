@@ -1,14 +1,14 @@
-## O que e por quê (1–3 linhas, imperativo)
-<!-- Ex.: "Mover filtros de fatura para a URL, para o link compartilhado abrir já filtrado." -->
+## What and why (1–3 lines, imperative)
+<!-- E.g.: "Move invoice filters to the URL, so a shared link opens already filtered." -->
 Spec / Issue / ADR: #
 
-## Onde o revisor deve olhar
-<!-- Estado, concorrência, segurança, acessibilidade, dependências novas. Riscos e o que ficou de fora. -->
+## Where the reviewer should look
+<!-- State, concurrency, security, accessibility, new dependencies. Risks and what was left out. -->
 
-## O que o CI não vê
-- [ ] Um assunto só; refatoração estrutural está em PR separado de mudança funcional
-- [ ] Quebrei o código de propósito e o teste novo falhou (como: ____)
-- [ ] Li o diff dos `*.spec.ts` primeiro: nenhum valor esperado mudou sem requisito que justifique
-- [ ] Achados do `pr-reviewer` resolvidos ou justificados acima
-- [ ] UI alterada: naveguei só com teclado e anexei antes/depois (ou N/A)
-- [ ] Mexi em gate ou baseline visual (`.claude/`, `.github/`, `scripts/`, configs, snapshots): motivo acima (ou N/A)
+## What CI does not see
+- [ ] One subject only; structural refactoring is in a separate PR from functional change
+- [ ] I broke the code on purpose and the new test failed (how: ____)
+- [ ] I read the `*.spec.ts` diff first: no expected value changed without a requirement that justifies it
+- [ ] `pr-reviewer` findings resolved or justified above
+- [ ] UI changed: I navigated with the keyboard only and attached before/after (or N/A)
+- [ ] I touched a gate or visual baseline (`.claude/`, `.github/`, `scripts/`, configs, snapshots): reason above (or N/A)

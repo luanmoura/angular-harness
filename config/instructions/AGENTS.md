@@ -1,32 +1,32 @@
 # AGENTS.md
 
-## Comandos
-- Verificação rápida (loop de edição): `npm run verify:fast` (Prettier + ESLint + Stylelint + typecheck + testes)
-- Verificação completa (obrigatória antes de encerrar/PR): `npm run verify` (`verify:fast` + build de produção com budgets + testes do harness)
-- Lint: `npm run lint` (sem warnings) · Formatar: `npm run format`
-- Typecheck de código, templates e specs: `npm run typecheck` (`tsc --noEmit` na raiz não verifica nada em um projeto do Angular CLI)
-- Testes uma vez: `npm run test:ci` · um arquivo: `npm run test:ci -- --include src/app/x.spec.ts`
-- E2E e acessibilidade: `npm run e2e` · Mutação em `core/domain`: `npm run test:mutation`
-- Saúde do harness: `npm run harness:doctor` · Dev server: `npm start`
+## Commands
+- Quick check (edit loop): `npm run verify:fast` (Prettier + ESLint + Stylelint + typecheck + tests)
+- Full check (required before finishing or opening a PR): `npm run verify` (`verify:fast` + production build with budgets + harness tests)
+- Lint: `npm run lint` (no warnings) · Format: `npm run format`
+- Typecheck of code, templates and specs: `npm run typecheck` (`tsc --noEmit` at the root checks nothing in an Angular CLI project)
+- Tests once: `npm run test:ci` · one file: `npm run test:ci -- --include src/app/x.spec.ts`
+- E2E and accessibility: `npm run e2e` · Mutation in `core/domain`: `npm run test:mutation`
+- Harness health: `npm run harness:doctor` · Dev server: `npm start`
 
-## Fronteiras e restrições que o código não mostra
-- **Estado (3 donos — ver `docs/adr/0002-state-boundaries.md`):**
-  - Filtros, ordenação, página e aba vivem na **URL** (`withComponentInputBinding` + `router.navigate` com `queryParamsHandling: 'merge'`).
-  - Dados do servidor vivem em **`data-access/`** (`resource()`/`httpResource()` + Adapter puro DTO → domínio).
-  - Estado efêmero de UI vive em **`signal()`** local; derivado sempre em **`computed()`** (ou `linkedSignal()` se editável), nunca via `effect()`.
-- **Camadas:** `features/<feature>/` tem a página na raiz, `ui/` e `data-access/`; regra de negócio pura fica em `core/domain/`. O lint reprova import que cruza a fronteira. Se a pasta de features ou os tokens CSS deste projeto têm outro nome, ele está em `harness.config.json`.
-- **Datas e contratos:** a API aceita apenas datas em **UTC ISO-8601**; nunca envie `Date` local.
-- **Áreas protegidas:** `src/gen/` é código gerado (nunca edite à mão); `src/app/legacy/` está em produção (não copie seus padrões para código novo); `src/styles/tokens.css` é gerado de `tokens/`.
-- **Dependências:** não instale, atualize ou remova pacotes npm sem aprovação humana explícita.
+## Boundaries and constraints the code does not show
+- **State (3 owners, see `docs/adr/0002-state-boundaries.md`):**
+  - Filters, sorting, page and tab live in the **URL** (`withComponentInputBinding` + `router.navigate` with `queryParamsHandling: 'merge'`).
+  - Server data lives in **`data-access/`** (`resource()`/`httpResource()` + a pure DTO → domain Adapter).
+  - Ephemeral UI state lives in a local **`signal()`**; derived state always in **`computed()`** (or `linkedSignal()` if editable), never through `effect()`.
+- **Layers:** `features/<feature>/` has the page at its root, plus `ui/` and `data-access/`; pure business rules live in `core/domain/`. Lint rejects an import that crosses the boundary. If this project's features folder or CSS tokens have another name, it is in `harness.config.json`.
+- **Dates and contracts:** the API accepts only **UTC ISO-8601** dates; never send a local `Date`.
+- **Protected areas:** `src/gen/` is generated code (never edit it by hand); `src/app/legacy/` is in production (do not copy its patterns into new code); `src/styles/tokens.css` is generated from `tokens/`.
+- **Dependencies:** do not install, update or remove npm packages without explicit human approval.
 
-## Fluxo proporcional ao risco
-- **Bug claro (< ~20 linhas, causa conhecida):** escreva primeiro o teste vermelho que reproduz o bug → confirme a falha pelo motivo certo → corrija → `npm run verify`. Não crie spec.
-- **Ajuste visual/copy sem lógica:** edite → `npm run verify:fast` → valide no navegador e só com teclado.
-- **Feature ambígua ou com casos de borda:** spec de 1 página aprovada → plano aprovado (<= 15 linhas) → implementação + 1 teste por critério → `npm run verify` → revisão isolada → humano.
-- **Decisão arquitetural durável:** registre ADR no formato Nygard em `docs/adr/` e atualize `docs/adr/README.md`.
+## Workflow in proportion to risk
+- **Clear bug (< ~20 lines, known cause):** first write the red test that reproduces the bug → confirm it fails for the right reason → fix → `npm run verify`. No spec.
+- **Visual or copy change without logic:** edit → `npm run verify:fast` → check in the browser and with the keyboard only.
+- **Ambiguous feature or one with edge cases:** approved 1-page spec → approved plan (<= 15 lines) → implementation + 1 test per criterion → `npm run verify` → isolated review → human.
+- **Durable architectural decision:** record a Nygard-format ADR in `docs/adr/` and update `docs/adr/README.md`.
 
-## Gates e critério de saída
-- Toda entrega de código exige `npm run verify` com exit code `0`. Inclua o comando e as últimas linhas da saída no resumo final como evidência.
-- Se um gate falhar, corrija o código. Se considerar o gate incorreto, pare e relate com o log.
-- Se um hook negar uma ação, não procure outro caminho para o mesmo efeito: explique ao humano o que precisa e por quê.
-- Não altere `angular.json` (budgets), `eslint.config.*`, `eslint/`, `stylelint.config.*`, `harness.config.json`, `tsconfig*.json`, `scripts/`, thresholds de snapshot/Stryker, nem enfraqueça asserções em `*.spec.ts`, adicione `it.skip`/`only`, `eslint-disable`, `@ts-ignore` ou execute `--update-snapshots` sem aprovação explícita.
+## Gates and exit criteria
+- Every code delivery requires `npm run verify` with exit code `0`. Put the command and the last lines of its output in the final summary as evidence.
+- If a gate fails, fix the code. If you think the gate is wrong, stop and report it with the log.
+- If a hook denies an action, do not look for another way to the same effect: explain to the human what you need and why.
+- Do not change `angular.json` (budgets), `eslint.config.*`, `eslint/`, `stylelint.config.*`, `harness.config.json`, `tsconfig*.json`, `scripts/` or snapshot/Stryker thresholds, and do not weaken assertions in `*.spec.ts`, add `it.skip`/`only`, `eslint-disable` or `@ts-ignore`, or run `--update-snapshots` without explicit approval.

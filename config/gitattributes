@@ -1,2 +1,2 @@
-# Angular Harness: hook do Husky com CRLF não executa, e o Windows converte por padrão (core.autocrlf)
+# Angular Harness: a Husky hook with CRLF does not run, and Windows converts by default (core.autocrlf)
 .husky/** text eol=lf
