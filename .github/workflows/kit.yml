@@ -1,6 +1,6 @@
 name: Kit
 
-# CI do próprio kit. Não é instalado nos projetos: os workflows deles estão em config/github/workflows.
+# The kit's own CI. It is not installed in projects: theirs are in config/github/workflows.
 on:
   pull_request:
   push:
@@ -28,7 +28,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-      - name: Hooks, scripts, instalador, evals e doctor
+      - name: Hooks, scripts, installer, evals and doctor
         run: npm run verify
 
   gates:
@@ -47,7 +47,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-      - name: App de referência passa e as violações são barradas
+      - name: Reference app passes and violations are blocked
         run: node --test kit/e2e/gates.test.mjs
-      - name: Tarefas de eval são válidas (sem chamar o modelo)
+      - name: Eval tasks are valid (without calling the model)
         run: node evals/run.mjs --validate

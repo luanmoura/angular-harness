@@ -1,6 +1,6 @@
-// Arquivos .ts que nenhum tsconfig inclui (funções Deno do Supabase, scripts soltos, testes de backend).
-// O project service do typescript-eslint dá "was not found by the project service" neles, e o lint inteiro
-// para. Eles recebem as regras que não dependem de tipos; quem tem tsconfig continua com todas.
+// .ts files that no tsconfig includes (Supabase Deno functions, loose scripts, backend tests).
+// The typescript-eslint project service reports "was not found by the project service" for them, and the whole lint
+// stops. They get the rules that do not need types; files with a tsconfig keep all of them.
 import { existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import ts from 'typescript';
@@ -13,7 +13,7 @@ const normalize = (path) => {
 
 const included = new Map();
 
-/** Arquivos que um tsconfig inclui, somados aos das suas references. */
+/** Files a tsconfig includes, plus those of its references. */
 function filesOf(config, seen = new Set()) {
   if (included.has(config)) return included.get(config);
   const files = new Set();
@@ -29,7 +29,7 @@ function filesOf(config, seen = new Set()) {
   return files;
 }
 
-/** Algum tsconfig.json do diretório do arquivo até a raiz do projeto o inclui? */
+/** Does any tsconfig.json from the file's folder up to the project root include it? */
 function typed(root, file) {
   const top = normalize(root);
   for (let dir = dirname(file); ; dir = dirname(dir)) {
@@ -41,7 +41,7 @@ function typed(root, file) {
 
 const escapeGlob = (path) => path.replace(/[*?[\]{}()!+@\\]/g, '\\$&');
 
-/** Caminhos relativos à raiz, prontos para `files` do flat config. */
+/** Paths relative to the root, ready for `files` in the flat config. */
 export function untypedFiles(root) {
   const ignored = new Set([...IGNORED_DIRS, '.claude']);
   const found = [];

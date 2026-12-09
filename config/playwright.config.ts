@@ -4,14 +4,14 @@ const isCI = Boolean(process.env['CI']);
 const externalUrl = process.env['BASE_URL'];
 const localUrl = 'http://127.0.0.1:4200';
 
-// As baselines visuais devem ser geradas no MESMO ambiente que o CI executa
-// (ex.: container oficial do Playwright), nunca no laptop individual de cada dev.
+// Visual baselines must be generated in the SAME environment CI runs
+// (e.g. the official Playwright container), never on each developer's own laptop.
 export default defineConfig({
   testDir: './e2e',
   fullyParallel: true,
   forbidOnly: isCI,
   retries: isCI ? 1 : 0,
-  // Um teste que só passa na segunda tentativa é instável e reprova o CI.
+  // A test that only passes on the second try is flaky and fails CI.
   failOnFlakyTests: isCI,
   reporter: isCI ? [['github'], ['html', { open: 'never' }]] : 'list',
   use: {
@@ -22,7 +22,7 @@ export default defineConfig({
     toHaveScreenshot: { maxDiffPixels: 100, animations: 'disabled' },
   },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
-  // Sobe o app em modo de produção; com BASE_URL, testa um ambiente já publicado.
+  // Starts the app in production mode; with BASE_URL, tests an environment already deployed.
   webServer: externalUrl
     ? undefined
     : {

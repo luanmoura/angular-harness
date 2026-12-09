@@ -1,6 +1,6 @@
 import { defineConfig } from 'vitest/config';
 
-// Usado só pelo Stryker: roda os specs do domínio puro (sem Angular, sem DOM), rápido o bastante para mutação.
+// Used only by Stryker: runs the pure domain specs (no Angular, no DOM), fast enough for mutation.
 export default defineConfig({
   test: {
     globals: true,

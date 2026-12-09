@@ -1,8 +1,8 @@
 name: CI
 
-# Marque como obrigatórios na branch protection os checks "CI" (este arquivo) e "Asserções" (assertions.yml).
-# ready_for_review: PRs abertos pelo agent-task usam o GITHUB_TOKEN, que não dispara workflows;
-# o humano que tira o PR de rascunho é quem dispara a verificação.
+# In branch protection, mark the "CI" (this file) and "Asserções" (assertions.yml) checks as required.
+# ready_for_review: PRs opened by agent-task use the GITHUB_TOKEN, which does not trigger workflows;
+# the human who takes the PR out of draft is the one who starts the checks.
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
@@ -30,11 +30,11 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - name: Formato, lint, tipos, testes, build com budgets e testes do harness
+      - name: Format, lint, types, tests, build with budgets and harness tests
         run: npm run verify
-      - name: Controles do harness ligados
+      - name: Harness controls turned on
         run: npm run harness:doctor -- --skip-tests
-      - name: Vulnerabilidades em dependências de produção
+      - name: Vulnerabilities in production dependencies
         run: npm run audit:sec
 
   mutation:
@@ -49,7 +49,7 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - name: Resultado incremental anterior
+      - name: Previous incremental result
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: reports/stryker-incremental.json
@@ -57,7 +57,7 @@ jobs:
           restore-keys: |
             stryker-${{ github.ref_name }}-
             stryker-main-
-      - name: Mutação no domínio puro
+      - name: Mutation in the pure domain
         if: hashFiles('src/app/core/domain/**/*.spec.ts') != ''
         run: npm run test:mutation
 
@@ -76,7 +76,7 @@ jobs:
       - run: npx --no-install playwright install --with-deps chromium
       - name: E2E e axe (WCAG 2.2 AA)
         run: npm run e2e
-      - name: Relatório do Playwright
+      - name: Playwright report
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -100,9 +100,9 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build:prod
-      - name: Core Web Vitals de laboratório
+      - name: Lab Core Web Vitals
         run: npm run cwv:ci
-      - name: Relatório do Lighthouse
+      - name: Lighthouse report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -119,7 +119,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Segredos no histórico (gitleaks)
+      - name: Secrets in the history (gitleaks)
         env:
           VERSION: 8.30.1
           SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
@@ -130,7 +130,7 @@ jobs:
           tar -xzf "$archive" -C "$RUNNER_TEMP" gitleaks
           "$RUNNER_TEMP/gitleaks" git --redact --no-banner .
 
-  # Único check obrigatório deste arquivo: job novo entra em needs, sem mexer na branch protection.
+  # The only required check in this file: a new job goes into needs, without touching branch protection.
   ci:
     name: CI
     if: always()
@@ -138,11 +138,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Todos os jobs precisam ter passado
+      - name: All jobs must have passed
         env:
           RESULTS: ${{ join(needs.*.result, ' ') }}
         run: |
-          echo "Resultados: $RESULTS"
+          echo "Results: $RESULTS"
           for result in $RESULTS; do
             [ "$result" = success ] || exit 1
           done
