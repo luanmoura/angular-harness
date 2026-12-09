@@ -1,6 +1,6 @@
-# Harness Log — Escapes → Travas
+# Harness Log — Escapes → Guards
 
-> Todo defeito gerado por agente que chegou à revisão humana ou à produção gera **duas** ações: corrigir o bug e adicionar a trava mais barata e determinística que impede a classe inteira de erro. Preferência: tipo/lint > teste > hook > CI > texto em rule.
+> Every agent-generated defect that reached human review or production leads to **two** actions: fix the bug and add the cheapest, most deterministic guard that stops the whole class of error. Preference: type/lint > test > hook > CI > rule text.
 
-| Data | Escape observado | Trava adicionada | Camada | Teste que prova a trava |
+| Date | Escape observed | Guard added | Layer | Test that proves the guard |
 |---|---|---|---|---|

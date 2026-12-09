@@ -1,31 +1,31 @@
-# Política de Dados e Privacidade para Agentes de Código
+# Data and Privacy Policy for Coding Agents
 
-Dono: `<definir>` · Revisão: a cada 6 meses · Última revisão: `2026-12-06`
+Owner: `<to define>` · Review: every 6 months · Last review: `2026-12-06`
 
-> Regra de ouro: **se entrou na janela de contexto, saiu da máquina.**
+> Golden rule: **if it entered the context window, it left the machine.**
 
-## 1. Contas e canais permitidos
-- Somente login corporativo da organização (forçado em managed settings via `forceLoginMethod` e `forceLoginOrgUUID`).
-- Contas pessoais (Free/Pro/Max) **não** são permitidas em código proprietário (termos consumer).
-- Projetos sob requisito regulatório/ZDR usam exclusivamente a organização com ZDR habilitado (lembrando que ZDR **não** cobre servidores MCP nem integrações de terceiros).
+## 1. Allowed accounts and channels
+- Only the organization's corporate login (enforced in managed settings through `forceLoginMethod` and `forceLoginOrgUUID`).
+- Personal accounts (Free/Pro/Max) are **not** allowed on proprietary code (consumer terms).
+- Projects under regulatory/ZDR requirements use only the organization with ZDR enabled (keep in mind that ZDR does **not** cover MCP servers or third-party integrations).
 
-## 2. Classificação de dados
-| Classe | Exemplos | Pode entrar no contexto? |
+## 2. Data classification
+| Class | Examples | May it enter the context? |
 |---|---|---|
-| Público | Open source, docs públicas | Sim |
-| Interno | Código-fonte proprietário | Sim (conta comercial) |
-| Confidencial | Regras comerciais sensíveis | Somente com aprovação; **credenciais/segredos: nunca** |
-| Pessoal / Regulado (LGPD) | CPF, e-mail de cliente, JWT, dados de saúde/cartão, dumps reais | **Não** — use apenas dados sintéticos ou redigidos |
+| Public | Open source, public docs | Yes |
+| Internal | Proprietary source code | Yes (commercial account) |
+| Confidential | Sensitive business rules | Only with approval; **credentials/secrets: never** |
+| Personal / Regulated (LGPD/GDPR) | CPF, customer e-mail, JWT, health/card data, real dumps | **No** — use only synthetic or redacted data |
 
-## 3. Controles obrigatórios
-- `permissions.deny` (ferramenta Read) e `guard-pretool.mjs` (shell) negam `.env*` (exceto `.env.example`), chaves e keystores, `secrets/` e as credenciais do usuário: SSH, nuvens, Kubernetes, GitHub CLI, Docker, npm, Git e Claude Code. A lista está em `.claude/settings.json`; credencial de outra ferramenta precisa ser incluída ali.
-- `sandbox.enabled: true` com `denyRead: ["~/"]` e `network.allowedDomains` mínimo. Vale só para comandos de shell: Read, WebFetch e MCP têm outros controles (`docs/threat-model.md`).
-- Retenção local reduzida: `cleanupPeriodDays: 14` em `.claude/settings.json`; disco criptografado; `~/.claude/projects/` tratado como dado sensível.
-- Segredos no histórico reprovam o CI (job `secrets`, com gitleaks). Falso positivo entra em `.gitleaksignore`, com revisão do dono.
-- Fixtures, mocks e briefings: **apenas dados sintéticos**.
+## 3. Required controls
+- `permissions.deny` (Read tool) and `guard-pretool.mjs` (shell) deny `.env*` (except `.env.example`), keys and keystores, `secrets/` and the user's credentials: SSH, clouds, Kubernetes, GitHub CLI, Docker, npm, Git and Claude Code. The list is in `.claude/settings.json`; another tool's credential has to be added there.
+- `sandbox.enabled: true` with `denyRead: ["~/"]` and a minimal `network.allowedDomains`. It applies only to shell commands: Read, WebFetch and MCP have other controls (`docs/threat-model.md`).
+- Reduced local retention: `cleanupPeriodDays: 14` in `.claude/settings.json`; encrypted disk; `~/.claude/projects/` treated as sensitive data.
+- Secrets in the history fail CI (the `secrets` job, with gitleaks). A false positive goes into `.gitleaksignore`, reviewed by the owner.
+- Fixtures, mocks and briefs: **synthetic data only**.
 
-## 4. Resposta a vazamento (se um segredo ou PII entrou no contexto)
-1. **Rotacione e revogue** o segredo imediatamente (apagar o commit não invalida o que já foi enviado).
-2. Apague o transcript local afetado em `~/.claude/projects/` e notifique Segurança / DPO.
-3. Confirme conta utilizada, política de retenção/treino e se houve envio por `/feedback`.
-4. Converta a falha em controle técnico (`deny`, hook, sandbox ou scanner) e adicione o teste que o prova em `tests/hooks/`.
+## 4. Leak response (if a secret or PII entered the context)
+1. **Rotate and revoke** the secret immediately (deleting the commit does not invalidate what was already sent).
+2. Delete the affected local transcript in `~/.claude/projects/` and notify Security / the DPO.
+3. Confirm the account used, the retention/training policy, and whether anything was sent through `/feedback`.
+4. Turn the failure into a technical control (`deny`, hook, sandbox or scanner) and add the test that proves it in `tests/hooks/`.

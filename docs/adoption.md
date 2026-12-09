@@ -1,74 +1,74 @@
-# Adoção em um projeto
+# Adopting the kit in a project
 
-Passos que dependem de pessoas ou de configuração no GitHub. O que é arquivo já foi instalado pelo kit; `npm run harness:doctor` diz o que falta.
+Steps that depend on people or on GitHub settings. The files are already installed by the kit; `npm run harness:doctor` says what is missing.
 
-## 1. Deixar o `verify` verde
-1. `npm install` e depois `npm run format`, em um commit só de formatação.
-2. Descreva o projeto em `harness.config.json`, antes de gerar qualquer baseline. Sem isso, o lint acusa convenções diferentes das do kit como se fossem violações:
+## 1. Get `verify` green
+1. `npm install` and then `npm run format`, in a formatting-only commit.
+2. Describe the project in `harness.config.json`, before generating any baseline. Without it, lint flags conventions that differ from the kit's as if they were violations:
 
-   | Chave | O que declarar |
+   | Key | What to declare |
    |---|---|
-   | `features` | Pastas de `src/app/` com as features. Padrão: `features`. Em um app que usa `pages/`, as regras de camadas só agem depois de declará-la |
-   | `tokens` | Nomes das variáveis CSS aceitas, sem `--`: `color`, `space`, `radius` e `fontSize`. `sp-*` aceita `--sp-1`, `--sp-2`... Em `primitive` ficam as que componente nenhum pode usar |
-   | `tokenFiles` | Arquivos que definem os tokens, onde a cor crua é permitida |
-   | `rawColors` | Arquivos `.ts` e `.html`, ou pastas terminadas em `/`, em que a cor é dado e não estilo da tela, como a de um documento exportado |
+   | `features` | Folders of `src/app/` that hold the features. Default: `features`. In an app that uses `pages/`, the layer rules only act once it is declared |
+   | `tokens` | Names of the accepted CSS variables, without `--`: `color`, `space`, `radius` and `fontSize`. `sp-*` accepts `--sp-1`, `--sp-2`... `primitive` holds the ones no component may use |
+   | `tokenFiles` | Files that define the tokens, where a raw color is allowed |
+   | `rawColors` | `.ts` and `.html` files, or folders ending in `/`, where a color is data and not screen style, such as the color of an exported document |
 
-   Cada lista substitui a do kit inteira. Chave ou valor desconhecido é erro.
-3. `npm run verify`. Em um app existente haverá violações antigas:
-   - **TypeScript primeiro:** não há baseline. Se `strict` ou outra opção estiver desligada no `tsconfig.json`, o instalador mantém a escolha do projeto e a lista como `CONFLITO`. A que estiver ausente é ligada. Se `noUncheckedIndexedAccess` trouxer erros demais, que também param os testes e o build, grave `false` no `tsconfig.json`: o instalador respeita e o doctor lembra. Decida antes da baseline do lint: o ESLint usa os tipos, e mudar o `tsconfig.json` depois faz surgir violações que ela não cobre. Ligue uma opção por vez, em PRs próprios.
-   - **Antes da baseline, corrija o que é mecânico**, em um commit próprio: `npx stylelint --fix "src/**/*.{css,scss}"` resolve notação de cor, de media query e aspas, que costumam ser a maior parte das violações de CSS. Revise o diff: nada de comportamento muda, mas é o CSS do app inteiro.
-   - **ESLint e Stylelint:** `npm run lint:baseline` grava as violações atuais em `eslint-suppressions.json` e `stylelint-suppressions.json`, e só as novas passam a reprovar. Versione os dois. Aumentá-los exige aprovação do `CODEOWNERS`.
-     - Ao corrigir uma violação do ESLint, rode `npm run lint:prune`: enquanto a baseline tiver sobra, o lint reprova, então ela só encolhe.
-     - O Stylelint não reprova a sobra. Ao corrigir uma violação de CSS, diminua a contagem no arquivo; senão outra igual pode voltar no lugar dela.
-   - **Budgets:** os do projeto ficam, e a diferença aparece como `CONFLITO`. O doctor avisa quando o limite passa do padrão do Angular CLI.
-   - **Workflows:** um `ci.yml` que já existe também fica. Mescle à mão os jobs do kit, sem perder o deploy do projeto. `npm run test:hooks` confere todos os workflows: actions por SHA, checkout sem credencial e `merge_group`.
-   - **Arquitetura:** código que não será migrado agora vai para `src/app/legacy/`, onde essas regras não se aplicam.
-4. Importe os tokens no CSS global (`@import url("./styles/tokens.css");`) e registre `TelemetryErrorHandler` no `app.config.ts`, trocando o `console.error` pelo exportador de telemetria do projeto.
-5. Inclua as telas do app em `ROUTES`, em `e2e/a11y.spec.ts`.
+   Each list replaces the kit's whole list. An unknown key or value is an error.
+3. `npm run verify`. An existing app will have old violations:
+   - **TypeScript first:** there is no baseline. If `strict` or another option is turned off in `tsconfig.json`, the installer keeps the project's choice and lists it as `CONFLICT`. An option that is absent gets turned on. If `noUncheckedIndexedAccess` brings too many errors, which also stop the tests and the build, write `false` in `tsconfig.json`: the installer respects it and the doctor reminds you. Decide before the lint baseline: ESLint uses the types, and changing `tsconfig.json` afterwards brings up violations the baseline does not cover. Turn on one option at a time, in their own PRs.
+   - **Before the baseline, fix what is mechanical**, in its own commit: `npx stylelint --fix "src/**/*.{css,scss}"` fixes color notation, media query notation and quotes, which are usually most of the CSS violations. Review the diff: no behavior changes, but it is the whole app's CSS.
+   - **ESLint and Stylelint:** `npm run lint:baseline` writes the current violations to `eslint-suppressions.json` and `stylelint-suppressions.json`, and only new ones fail from then on. Commit both. Growing them requires approval from `CODEOWNERS`.
+     - When you fix an ESLint violation, run `npm run lint:prune`: while the baseline has leftovers, lint fails, so it only shrinks.
+     - Stylelint does not fail on leftovers. When you fix a CSS violation, lower the count in the file; otherwise another violation of the same kind can come back in its place.
+   - **Budgets:** the project's stay, and the difference shows up as `CONFLICT`. The doctor warns when the limit is above the Angular CLI default.
+   - **Workflows:** an existing `ci.yml` also stays. Merge the kit's jobs by hand, without losing the project's deploy. `npm run test:hooks` checks every workflow: actions pinned by SHA, checkout without credentials, and `merge_group`.
+   - **Architecture:** code that will not be migrated now goes to `src/app/legacy/`, where these rules do not apply.
+4. Import the tokens in the global CSS (`@import url("./styles/tokens.css");`) and register `TelemetryErrorHandler` in `app.config.ts`, replacing `console.error` with the project's telemetry exporter.
+5. Add the app's screens to `ROUTES`, in `e2e/a11y.spec.ts`.
 
-## 2. Proteger a `main`
-Sem este passo, nenhum gate é obrigatório.
-1. Troque `@frontend-leads` e `@design-qa` em `.github/CODEOWNERS` por times reais com acesso de escrita. O GitHub ignora em silêncio linhas com times que não existem.
-2. Em *Settings → Rules → Rulesets*, crie uma regra para a branch padrão com:
-   - pull request obrigatório, 1 aprovação e *Require review from Code Owners*;
-   - checks obrigatórios `CI` e `Asserções`;
-   - bloqueio de force push e de exclusão;
-   - lista de bypass vazia, inclusive para administradores.
-3. Crie a label `assertions-approved`. Quem a aplica declara que leu a mudança nos specs e que ela é intencional. Ela libera tudo o que o check `Asserções` listou no PR, inclusive código novo sem spec ao lado: leia a lista inteira no log antes de aplicar.
-   - Ela vale só para o commit em que foi aplicada. Depois de um push, de outra label ou de reabrir o PR, retire e aplique de novo. Deixe-a por último.
-   - Quem abriu o PR não pode aplicá-la.
-4. O agente roda com as credenciais de quem o usa. Não deixe nessa máquina um login do `gh` com permissão de administrador no repositório.
+## 2. Protect `main`
+Without this step, no gate is required.
+1. Replace `@frontend-leads` and `@design-qa` in `.github/CODEOWNERS` with real teams that have write access. GitHub silently ignores lines with teams that do not exist.
+2. In *Settings → Rules → Rulesets*, create a rule for the default branch with:
+   - required pull request, 1 approval and *Require review from Code Owners*;
+   - required checks `CI` and `Asserções` (the assertions check keeps this name so existing rulesets still match it);
+   - force push and deletion blocked;
+   - an empty bypass list, administrators included.
+3. Create the `assertions-approved` label. Whoever applies it declares that they read the change in the specs and that it is intentional. It releases everything the `Asserções` check listed in the PR, including new code without a spec next to it: read the whole list in the log before applying it.
+   - It holds only for the commit it was applied to. After a push, another label or reopening the PR, remove it and apply it again. Leave it for last.
+   - The PR author cannot apply it.
+4. The agent runs with the credentials of whoever uses it. Do not leave a `gh` login with admin permission on the repository on that machine.
 
-**Repositório de uma pessoa só:** o GitHub não deixa aprovar o próprio PR, então exigir 1 aprovação trava tudo. Use 0 aprovações, sem *Require review from Code Owners*, mantenha os checks obrigatórios e crie a variável de repositório `ASSERTIONS_SELF_APPROVAL=true`. Você perde a segunda pessoa: mudanças em arquivos de gate passam a depender só da sua leitura do diff.
+**Single-person repository:** GitHub does not let you approve your own PR, so requiring 1 approval blocks everything. Use 0 approvals, without *Require review from Code Owners*, keep the required checks and create the repository variable `ASSERTIONS_SELF_APPROVAL=true`. You lose the second person: changes to gate files then depend only on your own reading of the diff.
 
-## 3. Sandbox na máquina de cada pessoa
-| Ambiente | O que fazer |
+## 3. Sandbox on each person's machine
+| Environment | What to do |
 |---|---|
-| macOS | O sandbox é nativo. Confira o Node, abaixo |
-| Linux, WSL2 | `sudo apt-get install bubblewrap socat`. Confira o Node, abaixo |
-| Dev Container | Abra a pasta no container; já vem configurado |
-| Windows nativo | Não há sandbox. O Claude Code se recusa a iniciar neste projeto, de propósito |
+| macOS | The sandbox is native. Check Node, below |
+| Linux, WSL2 | `sudo apt-get install bubblewrap socat`. Check Node, below |
+| Dev Container | Open the folder in the container; it comes configured |
+| Native Windows | There is no sandbox. Claude Code refuses to start in this project, on purpose |
 
-O sandbox esconde o seu diretório pessoal dos comandos. As pastas padrão de nvm, fnm, Volta, asdf, mise e dos navegadores do Playwright estão liberadas para leitura. Se o seu Node mora em outro lugar do diretório pessoal, `npm run harness:doctor` avisa: inclua a pasta em `sandbox.filesystem.allowRead` de `.claude/settings.local.json`. O `~/.gitconfig` também é lido, para o Git saber quem assina o commit: não guarde token nele.
+The sandbox hides your home directory from commands. The default folders of nvm, fnm, Volta, asdf, mise and the Playwright browsers are open for reading. If your Node lives somewhere else in your home directory, `npm run harness:doctor` warns: add the folder to `sandbox.filesystem.allowRead` in `.claude/settings.local.json`. `~/.gitconfig` is also read, so Git knows who signs the commit: do not keep a token in it.
 
-O sandbox cobre comandos de shell. As ferramentas Read e WebFetch seguem as permissões do Claude Code, e servidores MCP e hooks rodam fora dele. Os detalhes estão em `docs/threat-model.md`.
+The sandbox covers shell commands. The Read and WebFetch tools follow Claude Code's permissions, and MCP servers and hooks run outside it. The details are in `docs/threat-model.md`.
 
-Os hooks contam com o Claude Code 2.1.314 ou mais novo; `npm run harness:doctor` confere a versão do PATH.
+The hooks rely on Claude Code 2.1.314 or newer; `npm run harness:doctor` checks the version on the PATH.
 
-Quem precisar usar o Windows nativo mesmo assim pode criar `.claude/settings.local.json` (fora do Git) com `{ "sandbox": { "failIfUnavailable": false } }`. Isso remove a barreira de rede e de leitura do seu diretório pessoal. Não use com issues, páginas ou código de terceiros.
+Anyone who still needs to use native Windows can create `.claude/settings.local.json` (outside Git) with `{ "sandbox": { "failIfUnavailable": false } }`. This removes the network barrier and the barrier on reading your home directory. Do not use it with third-party issues, pages or code.
 
-## 4. Agente disparado por issue (opcional)
-`.github/workflows/agent-task.yml` fica inerte até que você:
-1. crie o environment `agent`, com o secret `ANTHROPIC_API_KEY` e ao menos um revisor obrigatório;
-2. habilite *Settings → Actions → General → Allow GitHub Actions to create and approve pull requests*;
-3. crie a label `agent`.
+## 4. Agent triggered by an issue (optional)
+`.github/workflows/agent-task.yml` stays inert until you:
+1. create the `agent` environment, with the `ANTHROPIC_API_KEY` secret and at least one required reviewer;
+2. enable *Settings → Actions → General → Allow GitHub Actions to create and approve pull requests*;
+3. create the `agent` label.
 
-O agente só pode mudar `src/`, `libs/`, `projects/`, `apps/` e `e2e/`; qualquer outro caminho faz o patch ser recusado.
+The agent may only change `src/`, `libs/`, `projects/`, `apps/` and `e2e/`; any other path gets the patch refused.
 
-O agente devolve um PR de rascunho. O CI roda quando uma pessoa o marca como *Ready for review*. Se não for usar, apague o arquivo.
+The agent returns a draft PR. CI runs when a person marks it *Ready for review*. If you will not use it, delete the file.
 
-## 5. Dados e responsáveis
-Defina o dono em `docs/ai-data-policy.md` e revise `docs/threat-model.md` com quem cuida de segurança.
+## 5. Data and owners
+Set the owner in `docs/ai-data-policy.md` and review `docs/threat-model.md` with whoever handles security.
 
-## Versões testadas
-Angular 22, TypeScript 6.0, Node 26 (o CI usa o 24), Vitest pelo `@angular/build`. As versões das ferramentas estão fixadas no `package.json`. Em Angular 21 ou anterior, `OnPush` e zoneless podem não ser o padrão e `@Service()` não existe: ajuste `.claude/rules/angular-components.md` antes de usar.
+## Tested versions
+Angular 22, TypeScript 6.0, Node 26 (CI uses 24), Vitest through `@angular/build`. Tool versions are pinned in `package.json`. On Angular 21 or earlier, `OnPush` and zoneless may not be the default and `@Service()` does not exist: adjust `.claude/rules/angular-components.md` before use.

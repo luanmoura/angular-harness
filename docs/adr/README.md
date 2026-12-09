@@ -1,7 +1,7 @@
-# Índice de ADRs (Architecture Decision Records)
+# ADR index (Architecture Decision Records)
 
-> 1 linha por ADR. Nunca reescreva um ADR aceito: crie um novo e marque o anterior como `substituído pelo ADR NNNN`.
+> 1 line per ADR. Never rewrite an accepted ADR: create a new one and mark the old one as `superseded by ADR NNNN`.
 
-- [0001 — Template Nygard](0001-template.md) (`modelo`)
-- [0002 — Fronteiras de estado do frontend](0002-state-boundaries.md) (`aceito` — URL state, `data-access/` com `resource()`, UI state com `signal()`, derivado com `computed()`)
-- [0003 — Camadas de controle](0003-enforcement-layers.md) (`aceito` — hook avisa; sandbox, CI e branch protection barram)
+- [0001 — Nygard template](0001-template.md) (`template`)
+- [0002 — Frontend state boundaries](0002-state-boundaries.md) (`accepted` — URL state, `data-access/` with `resource()`, UI state with `signal()`, derived with `computed()`)
+- [0003 — Control layers](0003-enforcement-layers.md) (`accepted` — the hook warns; sandbox, CI and branch protection block)

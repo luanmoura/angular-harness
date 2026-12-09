@@ -1,27 +1,27 @@
-# Spec NNN: <título curto>
+# Spec NNN: <short title>
 
-Status: rascunho | aprovada | arquivada · Dono: @autor · ADR: <link ou "nenhum">
+Status: draft | approved | archived · Owner: @author · ADR: <link or "none">
 
-## Objetivo
-<Quem consegue fazer o quê, em uma frase observável.>
+## Goal
+<Who can do what, in one observable sentence.>
 
-## Fora de escopo
-- <o que o agente tenderia a inflar ou refatorar por conta própria>
+## Out of scope
+- <what the agent would tend to inflate or refactor on its own>
 
-## Restrições
-- <estado (URL/server/UI), Design System, acessibilidade, performance, segurança, datas UTC ISO-8601>
-- <arquivos ou diretórios que NÃO podem ser alterados>
+## Constraints
+- <state (URL/server/UI), Design System, accessibility, performance, security, UTC ISO-8601 dates>
+- <files or directories that must NOT be changed>
 
-## Comportamento e casos de borda
-1. Caminho normal: ...
-2. Estados: carregando / vazio (`@empty`) / erro / desabilitado: ...
-3. Limites: volume máximo, permissões, concorrência (duplo clique, resposta fora de ordem): ...
+## Behavior and edge cases
+1. Happy path: ...
+2. States: loading / empty (`@empty`) / error / disabled: ...
+3. Limits: maximum volume, permissions, concurrency (double click, out-of-order response): ...
 
-## Critérios de aceite (cada um com verificação executável)
-- [ ] <critério 1> -> `<comando ou arquivo.spec.ts>`
-- [ ] <critério 2> -> `<comando ou arquivo.spec.ts>`
-- [ ] Navegação só por teclado validada (Tab/Shift+Tab/Enter/Espaço/Esc)
-- [ ] `npm run verify` com exit code `0`
+## Acceptance criteria (each with an executable check)
+- [ ] <criterion 1> -> `<command or file.spec.ts>`
+- [ ] <criterion 2> -> `<command or file.spec.ts>`
+- [ ] Keyboard-only navigation checked (Tab/Shift+Tab/Enter/Space/Esc)
+- [ ] `npm run verify` with exit code `0`
 
-## Perguntas em aberto
-- <deve estar vazio antes de marcar Status: aprovada>
+## Open questions
+- <must be empty before setting Status: approved>

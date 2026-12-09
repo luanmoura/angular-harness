@@ -1,63 +1,63 @@
-# Threat Model: agentes de código
+# Threat Model: coding agents
 
-## A combinação perigosa
-Um agente só consegue vazar dados se tiver as três coisas ao mesmo tempo (*lethal trifecta*, Simon Willison):
-1. **Dados privados:** código, `.env`, chaves, credenciais do usuário (`~/.ssh`, `~/.aws`), dados pessoais.
-2. **Conteúdo não confiável:** issues, PRs de forks, logs, páginas web, respostas de servidores MCP, dependências.
-3. **Saída para fora:** rede, `git push`, comentários, artefatos públicos.
+## The dangerous combination
+An agent can only leak data if it has all three things at once (*lethal trifecta*, Simon Willison):
+1. **Private data:** code, `.env`, keys, the user's credentials (`~/.ssh`, `~/.aws`), personal data.
+2. **Untrusted content:** issues, PRs from forks, logs, web pages, MCP server responses, dependencies.
+3. **A way out:** network, `git push`, comments, public artifacts.
 
-Texto em `AGENTS.md` ou nas rules reduz a chance de o agente obedecer a uma instrução plantada, mas não a elimina. A defesa é cortar ao menos uma das três na infraestrutura. O papel de cada camada está em `docs/adr/0003-enforcement-layers.md`.
+Text in `AGENTS.md` or in the rules lowers the chance that the agent obeys a planted instruction, but does not remove it. The defense is to cut at least one of the three in the infrastructure. The role of each layer is in `docs/adr/0003-enforcement-layers.md`.
 
-## O que o sandbox cobre
-`sandbox` em `.claude/settings.json` isola **comandos de shell e seus subprocessos**. O resto passa por outro controle:
+## What the sandbox covers
+`sandbox` in `.claude/settings.json` isolates **shell commands and their subprocesses**. Everything else goes through another control:
 
-| Caminho | Controle | Limite |
+| Path | Control | Limit |
 |---|---|---|
-| Comando de shell | `sandbox.filesystem` e `sandbox.network` | Não existe no Windows nativo |
-| Ferramenta Read | `permissions.deny`; fora do projeto, o Claude Code pede confirmação | `denyRead` não vale para ela: a lista de `deny` precisa citar cada credencial |
-| Ferramenta WebFetch | Confirmação por domínio | `allowedDomains` não vale para ela: um domínio aprovado é uma saída de dados |
-| Servidores MCP | Versão fixada em `.mcp.json`, `CODEOWNERS`; o guard confere cada chamada | Rodam fora do sandbox, com as permissões do usuário. O guard classifica pelo nome da ferramenta e pelos caminhos nos argumentos: uma ferramenta de nome opaco segue só as permissões do Claude Code |
-| Hooks | `CODEOWNERS` | Rodam fora do sandbox, com as permissões do usuário |
-| Dev Container | O container isola o disco da máquina | Não tem firewall de saída próprio: a rede depende do sandbox interno |
+| Shell command | `sandbox.filesystem` and `sandbox.network` | Does not exist on native Windows |
+| Read tool | `permissions.deny`; outside the project, Claude Code asks for confirmation | `denyRead` does not apply to it: the `deny` list has to name each credential |
+| WebFetch tool | Confirmation per domain | `allowedDomains` does not apply to it: an approved domain is a way for data to leave |
+| MCP servers | Version pinned in `.mcp.json`, `CODEOWNERS`; the guard checks each call | They run outside the sandbox, with the user's permissions. The guard classifies by tool name and by the paths in the arguments: a tool with an opaque name follows only Claude Code's permissions |
+| Hooks | `CODEOWNERS` | They run outside the sandbox, with the user's permissions |
+| Dev Container | The container isolates the machine's disk | It has no egress firewall of its own: the network depends on the inner sandbox |
 
-## Controles
+## Controls
 
-| Ameaça (OWASP LLM 2025) | Controle que barra | Aviso antecipado | Prova |
+| Threat (OWASP LLM 2025) | Control that blocks it | Early warning | Proof |
 |---|---|---|---|
-| **LLM01 Prompt injection indireta** | Comandos de shell só alcançam o registro do npm (`sandbox.network`); no CI, quem lê a issue não tem token de escrita nem acesso ao registro do npm | `.claude/rules/untrusted-data.md` | `tests/scripts/workflows.test.mjs` |
-| **LLM02 Vazamento de segredos** | `permissions.deny` para a ferramenta Read e `sandbox.filesystem.denyRead: ["~/"]` para o shell; gitleaks no histórico, no CI | `.claude/hooks/guard-pretool.mjs` | `tests/hooks/guard-shell.test.mjs`, `tests/hooks/guard-mcp.test.mjs` |
-| **LLM03 Supply chain** | Actions por SHA, versões exatas, lockfile com `npm ci`, `npm audit` no CI | Guard pede confirmação para instalar pacote e para `npx` de pacote que não é do projeto | `tests/scripts/workflows.test.mjs` |
-| **LLM05 Saída insegura (XSS)** | ESLint reprova `bypassSecurityTrust*` e `[innerHTML]` | `lint-file.mjs` a cada edição | Sondas do kit contra o ESLint real |
-| **LLM06 Agência excessiva** | PR obrigatório, `CODEOWNERS` nos arquivos de gate, subagentes sem escrita | Guard nega push forçado, `--no-verify`, edição de protegidos e aprovar o próprio PR; pede confirmação para escrita pelo `gh` ou por servidor MCP, e para escrita fora do projeto | `tests/hooks/guard-files.test.mjs`, `tests/hooks/guard-mcp.test.mjs`, `tests/hooks/readonly-git.test.mjs` |
-| **LLM10 Consumo sem limite** | `--max-budget-usd`, `timeout-minutes` e `concurrency` no CI | `maxTurns` nos subagentes; o hook de Stop desiste de erro repetido | `tests/hooks/stop-verify.test.mjs` |
-| **Reward hacking** | `scripts/check-assertions-diff.mjs`, executado a partir da base do PR, reprova asserção enfraquecida e código novo sem spec; a label que libera vale para um commit e não pode vir do autor | Guard pede confirmação quando a edição enfraquece um spec | `tests/hooks/spec-analysis.test.mjs`, `tests/scripts/check-assertions-diff.test.mjs`, `tests/scripts/workflows.test.mjs` |
+| **LLM01 Indirect prompt injection** | Shell commands only reach the npm registry (`sandbox.network`); in CI, whoever reads the issue has no write token and no access to the npm registry | `.claude/rules/untrusted-data.md` | `tests/scripts/workflows.test.mjs` |
+| **LLM02 Secret leakage** | `permissions.deny` for the Read tool and `sandbox.filesystem.denyRead: ["~/"]` for the shell; gitleaks on the history, in CI | `.claude/hooks/guard-pretool.mjs` | `tests/hooks/guard-shell.test.mjs`, `tests/hooks/guard-mcp.test.mjs` |
+| **LLM03 Supply chain** | Actions pinned by SHA, exact versions, lockfile with `npm ci`, `npm audit` in CI | The guard asks for confirmation to install a package and for `npx` of a package that is not the project's | `tests/scripts/workflows.test.mjs` |
+| **LLM05 Insecure output (XSS)** | ESLint fails `bypassSecurityTrust*` and `[innerHTML]` | `lint-file.mjs` on each edit | Kit probes against the real ESLint |
+| **LLM06 Excessive agency** | Required PR, `CODEOWNERS` on gate files, subagents without write access | The guard denies force push, `--no-verify`, editing protected files and approving your own PR; it asks for confirmation for writes through `gh` or an MCP server, and for writes outside the project | `tests/hooks/guard-files.test.mjs`, `tests/hooks/guard-mcp.test.mjs`, `tests/hooks/readonly-git.test.mjs` |
+| **LLM10 Unbounded consumption** | `--max-budget-usd`, `timeout-minutes` and `concurrency` in CI | `maxTurns` in the subagents; the Stop hook gives up on a repeated error | `tests/hooks/stop-verify.test.mjs` |
+| **Reward hacking** | `scripts/check-assertions-diff.mjs`, run from the PR base, fails a weakened assertion and new code without a spec; the label that releases it holds for one commit and cannot come from the author | The guard asks for confirmation when an edit weakens a spec | `tests/hooks/spec-analysis.test.mjs`, `tests/scripts/check-assertions-diff.test.mjs`, `tests/scripts/workflows.test.mjs` |
 
-## Agente disparado por issue
-`.github/workflows/agent-task.yml` é o ponto de maior risco: texto de terceiros vira instrução para um processo que executa código.
+## Agent triggered by an issue
+`.github/workflows/agent-task.yml` is the highest-risk point: third-party text becomes an instruction for a process that runs code.
 
-| | Job `agent` | Job `publish` |
+| | `agent` job | `publish` job |
 |---|---|---|
-| Lê a issue | Sim, congelada no momento da label | Não |
-| Executa código do repositório e do agente | Sim | Não |
-| Chave da API | Sim, removida do ambiente dos subprocessos | Não |
-| Escrita no GitHub | Não | Sim |
-| Saída | Um patch | PR de rascunho, depois de `scripts/check-agent-patch.mjs` |
+| Reads the issue | Yes, frozen at the moment of the label | No |
+| Runs repository and agent code | Yes | No |
+| API key | Yes, removed from the subprocesses' environment | No |
+| Writes to GitHub | No | Yes |
+| Output | A patch | Draft PR, after `scripts/check-agent-patch.mjs` |
 
-O validador aceita só `src/`, `libs/`, `projects/`, `apps/` e `e2e/`, sem arquivos ocultos, e recusa ali dentro os caminhos protegidos, symlinks, executáveis e patches grandes demais para revisão. É uma lista do que pode: um arquivo desconhecido na raiz pode ser executado por alguma ferramenta.
+The validator accepts only `src/`, `libs/`, `projects/`, `apps/` and `e2e/`, with no hidden files, and inside those it refuses protected paths, symlinks, executables and patches too large to review. It is a list of what is allowed: an unknown file at the root may be run by some tool.
 
-O patch é gerado depois do agente e fora do sandbox, no mesmo runner. O Git dali não lê o `.git/config` que o agente pode ter alterado: usa a cópia do `.git` feita antes dele, sem config global nem do sistema, com `core.fsmonitor` desligado e diff sem driver externo nem `textconv`. Um `.gitattributes` que pede filtro não acha a definição e não executa nada.
+The patch is generated after the agent and outside the sandbox, on the same runner. Git there does not read the `.git/config` the agent may have changed: it uses the copy of `.git` made before the agent, with no global or system config, with `core.fsmonitor` off and diff without an external driver or `textconv`. A `.gitattributes` that asks for a filter finds no definition and runs nothing.
 
-## Riscos aceitos
-- **Windows nativo:** sem sandbox, só hook e CI. Não processe conteúdo não confiável ali (`docs/adoption.md`).
-- **Escrita dentro do projeto:** o sandbox permite, e um script executado pelo agente pode alterar um gate sem passar pelo guard. Quem barra é o `CODEOWNERS` na revisão.
-- **`harness.config.json` afrouxa gates:** é lá que o projeto diz quais tokens e quais arquivos com cor crua são aceitos. O leitor recusa curinga solto e liberação de `src/` inteiro, o guard pede confirmação para editar e o `CODEOWNERS` cobre o arquivo. Uma lista longa demais ainda depende de revisão.
-- **Sobra na baseline do Stylelint:** ele não reprova contagem maior que a real. Uma violação corrigida pode voltar no mesmo arquivo até alguém diminuir o número.
-- **Agente com o `gh` do usuário:** para o GitHub, o que ele faz é ação do usuário. O guard nega os casos conhecidos, mas um script pode chamar a API. A barreira é a label não poder vir do autor do PR, e a variável `ASSERTIONS_SELF_APPROVAL` abre mão dela.
-- **Registro do npm liberado na máquina local:** quem desenvolve precisa instalar pacotes, e `npm publish` ou o nome de um pacote podem carregar dados. O guard pede confirmação para instalar e para publicar, mas um script executado pelo agente não passa por ele. No CI, o registro está bloqueado para o agente.
-- **`~/.gitconfig` legível no sandbox:** o Git precisa do nome e do e-mail do autor. Um token gravado ali fica ao alcance dos comandos do agente: use um gerenciador de credenciais.
-- **Guard de shell é análise de texto:** um programa que monta o caminho em tempo de execução não é visto. Para isso existem o sandbox e o CI.
-- **Spec que existe e não prova nada:** o CI exige o arquivo ao lado do código novo, não a qualidade dele. A mutação cobre só `core/domain`.
-- **Compensação no mesmo spec:** a comparação é por arquivo. Uma asserção nova e forte compensa outra enfraquecida ao lado.
-- **Valor esperado trocado em um teste:** `toBe(10)` virar `toBe(11)` pode ser correção ou trapaça. Nenhum gate decide; cabe ao `pr-reviewer` e à pessoa que lê os specs primeiro.
-- **A chave da API no job `agent`:** o processo do agente a possui por necessidade. Use uma chave exclusiva, com limite de gasto baixo.
-- **PR plausível e errado:** revisão humana continua obrigatória.
+## Accepted risks
+- **Native Windows:** no sandbox, only hook and CI. Do not process untrusted content there (`docs/adoption.md`).
+- **Writes inside the project:** the sandbox allows them, and a script run by the agent can change a gate without going through the guard. What blocks it is `CODEOWNERS` at review.
+- **`harness.config.json` loosens gates:** it is where the project says which tokens and which files with raw colors are accepted. The reader refuses a bare wildcard and releasing all of `src/`, the guard asks for confirmation to edit it, and `CODEOWNERS` covers the file. A list that is too long still depends on review.
+- **Leftovers in the Stylelint baseline:** it does not fail a count higher than the real one. A fixed violation can come back in the same file until someone lowers the number.
+- **Agent with the user's `gh`:** to GitHub, what it does is the user's action. The guard denies the known cases, but a script can call the API. The barrier is that the label cannot come from the PR author, and the `ASSERTIONS_SELF_APPROVAL` variable gives that up.
+- **npm registry open on the local machine:** developers need to install packages, and `npm publish` or a package name can carry data. The guard asks for confirmation to install and to publish, but a script run by the agent does not go through it. In CI, the registry is blocked for the agent.
+- **`~/.gitconfig` readable in the sandbox:** Git needs the author's name and e-mail. A token stored there is within reach of the agent's commands: use a credential manager.
+- **The shell guard is text analysis:** a program that builds the path at run time is not seen. That is what the sandbox and CI are for.
+- **A spec that exists and proves nothing:** CI requires the file next to new code, not its quality. Mutation testing covers only `core/domain`.
+- **Compensation in the same spec:** the comparison is per file. A new, strong assertion makes up for a weakened one next to it.
+- **Expected value changed in a test:** `toBe(10)` becoming `toBe(11)` can be a fix or cheating. No gate decides; it is up to `pr-reviewer` and the person who reads the specs first.
+- **The API key in the `agent` job:** the agent process holds it by necessity. Use a dedicated key with a low spending limit.
+- **A plausible, wrong PR:** human review is still required.
