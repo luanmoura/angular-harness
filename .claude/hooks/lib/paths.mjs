@@ -109,11 +109,14 @@ const HOME = /^(?:~|\$HOME|\$\{HOME\}|\$env:(?:USERPROFILE|HOME)|%USERPROFILE%)(
 const TEMP = /^(?:\$(?:env:)?(?:TMPDIR|TEMP|TMP)|\$\{(?:TMPDIR|TEMP|TMP)\}|%TE?MP%)(?=[\\/]|$)/i;
 
 /**
- * A base folder under its literal and its real name. Windows may report an 8.3 short name
- * (C:\Users\RUNNER~1) and macOS reaches /private/var through /var. Only the base is resolved:
- * a link below it still has to pass the caller's check on the real path.
+ * `abs` is inside `base/...parts`, comparing real names. One folder can have several names: Windows may report
+ * an 8.3 short name (C:\Users\RUNNER~1) and macOS reaches /private/var through /var. A link below the base
+ * still resolves to its target, so it only passes if the target is inside too.
  */
-export const baseNames = (dir) => [...new Set([dir, realPath(resolve(dir))])];
+export function isUnder(abs, base, ...parts) {
+  const dirs = [...new Set([resolve(base), realPath(resolve(base))])].map((dir) => join(dir, ...parts));
+  return [abs, realPath(abs)].some((path) => dirs.some((dir) => isInside(path, dir)));
+}
 
 export function isInside(abs, dir) {
   const rel = relative(dir, abs);

@@ -17,9 +17,8 @@ const table = (title, expected, commands, tool = 'Bash') =>
     }
   });
 
-test('shell writes to the temp dir pass under its linked or real name', async (t) => {
-  const { real, link } = linkedTmpdir(t);
-  for (const base of [link, real]) {
+test('shell writes to the temp dir pass under any of its names', async (t) => {
+  for (const base of linkedTmpdir(t).names) {
     const file = join(base, 'out.txt').replaceAll('\\', '/');
     await t.test(file, () => assert.equal(decide('echo x > ' + file), 'pass'));
   }

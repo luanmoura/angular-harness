@@ -6,7 +6,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { describeMcp } from './mcp.mjs';
-import { baseNames, classify, globsSecret, isInside, isSecret, isSpec, locate, projectRoot } from './paths.mjs';
+import { classify, globsSecret, isInside, isSecret, isSpec, isUnder, locate, projectRoot } from './paths.mjs';
 import { searchedSecret } from './search.mjs';
 import { parseShell } from './shell.mjs';
 import { unwaivedAxeBypasses, weakenings } from './spec-analysis.mjs';
@@ -78,7 +78,7 @@ function evaluateFile(tool, input, ctx) {
 /** Diretórios que o próprio Claude Code usa fora do projeto: planos, memória e scratchpad. */
 function isClaudeWorkspace(abs, { home }) {
   const config = process.env.CLAUDE_CONFIG_DIR || join(home, '.claude');
-  const under = (base, ...parts) => baseNames(base).some((dir) => isInside(abs, join(dir, ...parts)));
+  const under = (base, ...parts) => isUnder(abs, base, ...parts);
   if (under(config, 'plans') || under(tmpdir(), 'claude') || under('/tmp', 'claude')) return true;
   return under(config, 'projects') && /[\\/]projects[\\/][^\\/]+[\\/]memory[\\/]/.test(abs);
 }
@@ -372,7 +372,7 @@ function inspectWrite(target, ctx) {
   return rels.some(isSpec) ? ask('Alterar ou apagar specs pelo shell contorna a análise de asserções (' + rels[0] + '). Use Edit/Write ou confirme.') : null;
 }
 
-const isScratch = (abs) => [tmpdir(), '/tmp', '/var/tmp'].flatMap(baseNames).some((dir) => isInside(abs, dir));
+const isScratch = (abs) => [tmpdir(), '/tmp', '/var/tmp'].some((dir) => isUnder(abs, dir));
 
 function inspectSearch(name, args, ctx) {
   const secret = searchedSecret(name, args, ctx);

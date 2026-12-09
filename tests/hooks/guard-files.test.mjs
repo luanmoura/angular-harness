@@ -117,9 +117,8 @@ test('segue symlink até o destino protegido', (t) => {
   assert.equal(edit('src/app/alias/api.ts', 'a', 'b', root), 'deny');
 });
 
-test('allows Claude Code work dirs when the temp dir is reached through a link', async (t) => {
-  const { real, link } = linkedTmpdir(t);
-  for (const base of [link, real]) {
+test('allows Claude Code work dirs under any name of the temp dir', async (t) => {
+  for (const base of linkedTmpdir(t).names) {
     await t.test(base, () => assert.equal(edit(join(base, 'claude', 's', '1', 'scratchpad', 'x.mjs'), 'a', 'b', FAR_ROOT), 'pass'));
   }
 });

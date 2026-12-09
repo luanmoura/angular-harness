@@ -39,21 +39,23 @@ export function tempProject(t, files = {}) {
 const TMP_VARS = ['TMPDIR', 'TMP', 'TEMP'];
 
 /**
- * Points the OS temp dir at a link to a real folder for the duration of the test.
- * Stands in for an 8.3 short name on Windows (C:\Users\RUNNER~1) and for /var -> /private/var on macOS.
+ * Points the OS temp dir at a link for the duration of the test. The same folder gets three names, as on
+ * Windows CI: the temp dir as reported (link), an alias of the folder (stands in for the 8.3 short name
+ * C:\Users\RUNNER~1, or /var on macOS) and its real name (C:\Users\runneradmin, /private/var).
  */
 export function linkedTmpdir(t) {
   const real = mkdtempSync(join(tmpdir(), 'harness-test-'));
+  const alias = real + '-alias';
   const link = real + '-link';
-  symlinkSync(real, link, 'junction');
+  symlinkSync(real, alias, 'junction');
+  symlinkSync(alias, link, 'junction');
   const saved = TMP_VARS.map((name) => [name, process.env[name]]);
   for (const name of TMP_VARS) process.env[name] = link;
   t.after(() => {
     for (const [name, value] of saved) value === undefined ? delete process.env[name] : (process.env[name] = value);
-    rmSync(link, { recursive: true, force: true, maxRetries: 3 });
-    rmSync(real, { recursive: true, force: true, maxRetries: 3 });
+    for (const dir of [link, alias, real]) rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
   });
-  return { real, link };
+  return { real, names: [link, alias, real] };
 }
 
 const GIT_FLAGS = [
