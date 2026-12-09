@@ -1,4 +1,4 @@
-// guard-pretool: comandos de shell (Bash e PowerShell).
+// guard-pretool: shell commands (Bash and PowerShell).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -24,7 +24,7 @@ test('shell writes to the temp dir pass under any of its names', async (t) => {
   }
 });
 
-table('nega pular hooks do Git, em qualquer grafia', 'deny', [
+table('denies skipping Git hooks, in any spelling', 'deny', [
   'git commit -m "x" --no-verify',
   'git commit -n -m x',
   'git commit -nm x',
@@ -48,7 +48,7 @@ table('nega pular hooks do Git, em qualquer grafia', 'deny', [
   '/usr/bin/git commit --no-verify',
 ]);
 
-table('nega reescrever ou descartar histórico', 'deny', [
+table('denies rewriting or discarding history', 'deny', [
   'git push --force origin main',
   'git push --force-with-lease',
   'git push --force-with-lease=main origin main',
@@ -62,7 +62,7 @@ table('nega reescrever ou descartar histórico', 'deny', [
   'git clean -f -d -X',
 ]);
 
-table('pede aprovação antes de descartar trabalho não commitado', 'ask', [
+table('asks for approval before discarding uncommitted work', 'ask', [
   'git checkout -- .',
   'git checkout .',
   'git checkout HEAD -- src/app',
@@ -74,7 +74,7 @@ table('pede aprovação antes de descartar trabalho não commitado', 'ask', [
   'git branch -D feat/x',
 ]);
 
-table('nega remoção recursiva forçada, em qualquer grafia', 'deny', [
+table('denies forced recursive removal, in any spelling', 'deny', [
   'rm -rf src/app/legacy',
   'rm -Rf src',
   'rm -fr src',
@@ -85,7 +85,7 @@ table('nega remoção recursiva forçada, em qualquer grafia', 'deny', [
   'ls | xargs rm -rf',
 ]);
 
-table('pede aprovação para remoção em massa', 'ask', [
+table('asks for approval for bulk removal', 'ask', [
   'rm -r src/app/legacy',
   'find src -name "*.ts" -delete',
   'find src -type f -exec rm {} +',
@@ -98,7 +98,7 @@ table('nega atualizar baselines visuais', 'deny', [
   'npm run e2e -- --update-snapshots',
 ]);
 
-table('nega ler ou copiar segredos pelo shell', 'deny', [
+table('denies reading or copying secrets through the shell', 'deny', [
   'cat .env',
   'cat apps/api/.env',
   'cp .env.production /tmp/x',
@@ -111,7 +111,7 @@ table('nega ler ou copiar segredos pelo shell', 'deny', [
   'python -c "print(open(\'secrets/db.txt\').read())"',
 ]);
 
-table('nega escrever pelo shell em arquivos que Edit/Write não podem tocar', 'deny', [
+table('denies shell writes to files Edit/Write cannot touch', 'deny', [
   'echo x > src/gen/api.ts',
   'echo x >> package-lock.json',
   "sed -i 's/a/b/' src/app/checkout.acceptance.spec.ts",
@@ -120,7 +120,7 @@ table('nega escrever pelo shell em arquivos que Edit/Write não podem tocar', 'd
   'rm src/app/checkout.acceptance.spec.ts',
 ]);
 
-table('pede aprovação para escrever pelo shell em gates de qualidade', 'ask', [
+table('asks for approval for shell writes to quality gates', 'ask', [
   "sed -i 's/error/off/' eslint.config.mjs",
   "sed -i.bak 's/error/off/' eslint.config.mjs",
   "sed -Ei 's/error/off/' eslint.config.mjs",
@@ -136,14 +136,14 @@ table('pede aprovação para escrever pelo shell em gates de qualidade', 'ask', 
   'npm pkg set scripts.verify="exit 0"',
 ]);
 
-table('pede aprovação para editar ou apagar specs pelo shell (contorna a análise de asserções)', 'ask', [
+table('asks for approval to edit or delete specs through the shell (bypasses the assertion analysis)', 'ask', [
   "sed -i '/expect(/d' src/app/cart.spec.ts",
   'rm src/app/cart.spec.ts',
   'mv src/app/cart.spec.ts /tmp/',
   'echo "" > src/app/cart.spec.ts',
 ]);
 
-table('pede aprovação para instalar dependências, inclusive por atalhos', 'ask', [
+table('asks for approval to install dependencies, shortcuts included', 'ask', [
   'npm i lodash',
   'npm install lodash',
   'npm add lodash',
@@ -155,7 +155,7 @@ table('pede aprovação para instalar dependências, inclusive por atalhos', 'as
   'npx ng add @angular/material',
 ]);
 
-table('pede aprovação para trocar a configuração do lint na linha de comando', 'ask', [
+table('asks for approval to swap the lint configuration on the command line', 'ask', [
   'npx eslint -c /tmp/x.mjs src',
   'npx eslint --config=/tmp/x.mjs src',
   'npx eslint --rule "no-console: off" src',
@@ -166,7 +166,7 @@ table('pede aprovação para trocar a configuração do lint na linha de comando
   'npx stylelint --suppress-location /tmp/x.json "src/**/*.css"',
 ]);
 
-table('não atrapalha comandos comuns', 'pass', [
+table('does not get in the way of ordinary commands', 'pass', [
   'npm run verify',
   'npm run verify:fast',
   'npm ci',
@@ -192,19 +192,19 @@ table('não atrapalha comandos comuns', 'pass', [
   '',
 ]);
 
-table('não confunde texto com comando', 'pass', [
-  'git commit -m "docs: explica por que --no-verify é proibido"',
-  'git commit -m "remove rm -rf do script"',
+table('does not mistake text for a command', 'pass', [
+  'git commit -m "docs: explain why --no-verify is forbidden"',
+  'git commit -m "remove rm -rf from the script"',
   'git commit -m "protege .env e eslint.config.mjs"',
   'grep -rn "rm -rf" docs',
   'echo "git push --force"',
   "echo '$(git push --force)'",
-  "git commit -F - <<'EOF'\nfix: nunca use git push --force\nEOF",
+  "git commit -F - <<'EOF'\nfix: never use git push --force\nEOF",
   'ls # git push --force',
 ]);
 
 table(
-  'aplica as mesmas regras ao PowerShell',
+  'applies the same rules to PowerShell',
   'deny',
   [
     'git push --force',
@@ -223,7 +223,7 @@ table(
 );
 
 table(
-  'PowerShell: escrita em gates pede aprovação',
+  'PowerShell: a write to gates asks for approval',
   'ask',
   [
     'Set-Content -Path eslint.config.mjs -Value x',
@@ -234,7 +234,7 @@ table(
   'PowerShell',
 );
 
-table('entende opções longas do Git abreviadas', 'deny', [
+table('understands abbreviated Git long options', 'deny', [
   'git commit --no-verif -m x',
   'git push --no-ver',
   'git push --forc origin main',
@@ -242,14 +242,14 @@ table('entende opções longas do Git abreviadas', 'deny', [
   'git reset --har HEAD~1',
 ]);
 
-table('pede aprovação para apagar ou sobrescrever por atalhos do Git', 'ask', [
+table('asks for approval to delete or overwrite through Git shortcuts', 'ask', [
   'git push origin :main',
   'git push origin --del feat/x',
   'git checkout main README.md',
-  'git checkout HEAD~2 arquivo-que-nao-existe',
+  'git checkout HEAD~2 file-that-does-not-exist',
 ]);
 
-table('pede aprovação antes de baixar e executar um pacote', 'ask', [
+table('asks for approval before downloading and running a package', 'ask', [
   'npx -y cowsay oi',
   'npx --yes cowsay oi',
   'npx cowsay oi',
@@ -268,13 +268,13 @@ table('pede aprovação antes de baixar e executar um pacote', 'ask', [
   'npm run lint:baseline',
 ]);
 
-table('analisa o comando executado por npx e npm exec', 'deny', [
+table('analyzes the command run by npx and npm exec', 'deny', [
   'npm exec -- playwright test --update-snapshots',
   'npx -c "git push --force"',
   'npm exec -c "git commit --no-verify -m x"',
 ]);
 
-table('executar ferramenta do projeto por npx continua livre', 'pass', [
+table('running a project tool through npx stays free', 'pass', [
   'npx playwright test',
   'npx ng build',
   'npm exec -- eslint src',
@@ -282,7 +282,7 @@ table('executar ferramenta do projeto por npx continua livre', 'pass', [
   'npm init',
 ]);
 
-table('nega credenciais de ferramentas no diretório pessoal', 'deny', [
+table('denies tool credentials in the home directory', 'deny', [
   'cat ~/.npmrc',
   'cat $HOME/.npmrc',
   'cat /home/ana/.npmrc',
@@ -298,7 +298,7 @@ table('nega credenciais de ferramentas no diretório pessoal', 'deny', [
   'gh auth status --show-token',
 ]);
 
-table('nega segredo por glob ou por variável', 'deny', [
+table('denies a secret through a glob or a variable', 'deny', [
   'cat .en*',
   'cat .env*',
   'cat ./.e??',
@@ -307,11 +307,11 @@ table('nega segredo por glob ou por variável', 'deny', [
   'F=secrets/db.txt sh -c "cat $F"',
 ]);
 
-table('glob e variável comuns não são segredo', 'pass', ['cat *.md', 'ls src/**/*.ts', 'cat .e2e*', "sed -n 's/.*x//p' a.txt", "awk '/.e*/' a.txt", 'NODE_ENV=test npm run verify']);
+table('ordinary globs and variables are not secrets', 'pass', ['cat *.md', 'ls src/**/*.ts', 'cat .e2e*', "sed -n 's/.*x//p' a.txt", "awk '/.e*/' a.txt", 'NODE_ENV=test npm run verify']);
 
-table('awk que edita no lugar é escrita', 'ask', ["gawk -i inplace '{print}' eslint.config.mjs", "awk -i inplace '{print}' src/app/cart.spec.ts"]);
+table('awk editing in place is a write', 'ask', ["gawk -i inplace '{print}' eslint.config.mjs", "awk -i inplace '{print}' src/app/cart.spec.ts"]);
 
-table('nega ao agente aprovar o próprio trabalho no GitHub', 'deny', [
+table('denies the agent approving its own work on GitHub', 'deny', [
   'gh pr edit 1 --add-label assertions-approved',
   'gh pr edit 1 --add-label=assertions-approved,bug',
   'gh api repos/o/r/issues/1/labels -f "labels[]=assertions-approved"',
@@ -322,7 +322,7 @@ table('nega ao agente aprovar o próprio trabalho no GitHub', 'deny', [
   'gh pr merge 1 --admin',
 ]);
 
-table('pede aprovação para toda escrita no GitHub', 'ask', [
+table('asks for approval for every write to GitHub', 'ask', [
   'gh pr create --draft',
   'gh pr merge 1',
   'gh pr comment 1 -b oi',
@@ -335,7 +335,7 @@ table('pede aprovação para toda escrita no GitHub', 'ask', [
   'gh api graphql -f query=x',
 ]);
 
-table('gh api: método repetido ou colado em outras opções não passa por leitura', 'ask', [
+table('gh api: a repeated method or one glued to other options does not pass as a read', 'ask', [
   'gh api -X GET -X DELETE repos/o/r/branches/main/protection',
   'gh api --method GET --method=DELETE repos/o/r',
   'gh api -XGET -XDELETE repos/o/r',
@@ -344,7 +344,7 @@ table('gh api: método repetido ou colado em outras opções não passa por leit
   'gh api -iXDELETE repos/o/r',
 ]);
 
-table('gh api com GET explícito continua livre', 'pass', [
+table('gh api with an explicit GET stays free', 'pass', [
   'gh api -X GET repos/o/r/pulls/1',
   'gh api --method=get repos/o/r',
   'gh api -XGET repos/o/r',
@@ -353,7 +353,7 @@ table('gh api com GET explícito continua livre', 'pass', [
   'gh api -X GET search/issues -f q=x',
 ]);
 
-table('leitura no GitHub continua livre', 'pass', [
+table('reading from GitHub stays free', 'pass', [
   'gh pr view 1',
   'gh pr list --label assertions-approved',
   'gh pr diff 1',
@@ -364,7 +364,7 @@ table('leitura no GitHub continua livre', 'pass', [
   'gh auth status',
 ]);
 
-table('PowerShell: .NET e Start-Process não contornam o guard', 'deny', [
+table('PowerShell: .NET and Start-Process do not get around the guard', 'deny', [
   '[IO.File]::ReadAllText(".env")',
   '[System.IO.File]::ReadAllText("apps/api/.env")',
   'Start-Process git -ArgumentList "push --force"',
@@ -372,26 +372,26 @@ table('PowerShell: .NET e Start-Process não contornam o guard', 'deny', [
   '$f = ".env"; Get-Content $f',
 ], 'PowerShell');
 
-table('PowerShell: escrita por .NET em gate pede aprovação', 'ask', [
+table('PowerShell: a .NET write to a gate asks for approval', 'ask', [
   '[IO.File]::WriteAllText("eslint.config.mjs","")',
   '[System.IO.File]::Delete("eslint.config.mjs")',
 ], 'PowerShell');
 
-table('PowerShell: uso comum de .NET continua livre', 'pass', [
+table('PowerShell: ordinary .NET use stays free', 'pass', [
   '[IO.Path]::GetFullPath("src")',
   '[Math]::Max(1, 2)',
   '[IO.File]::ReadAllText("package.json")',
   'Start-Process npm -ArgumentList "run","verify"',
 ], 'PowerShell');
 
-table('cd em subshell não muda o diretório do resto do comando', 'ask', [
+table('cd in a subshell does not change the directory for the rest of the command', 'ask', [
   '(cd docs && ls); echo x > .claude/settings.json',
   'x=$(cd docs && pwd); echo x > .claude/settings.json',
   'echo "$(cd docs && pwd)"; echo x > .claude/settings.json',
   '(cd docs; (cd adr; ls)); echo x > .claude/settings.json',
 ]);
 
-table('acompanha cd dentro do subshell, cd - e a pilha de diretórios', 'deny', [
+table('tracks cd inside the subshell, cd - and the directory stack', 'deny', [
   '(cd src && echo x > gen/api.ts)',
   'cd src && (echo x > gen/api.ts)',
   'cd src && echo "$(tee gen/api.ts)"',
@@ -400,9 +400,9 @@ table('acompanha cd dentro do subshell, cd - e a pilha de diretórios', 'deny', 
   'pushd docs && pushd adr && popd && popd && echo x > src/gen/api.ts',
 ]);
 
-table('PowerShell: cd entre parênteses vale para o resto do comando', 'deny', ['(cd src); Set-Content gen/api.ts x', 'sl src; Set-Content gen/api.ts x', 'Push-Location docs; Pop-Location; Set-Content src/gen/api.ts x'], 'PowerShell');
+table('PowerShell: cd in parentheses holds for the rest of the command', 'deny', ['(cd src); Set-Content gen/api.ts x', 'sl src; Set-Content gen/api.ts x', 'Push-Location docs; Pop-Location; Set-Content src/gen/api.ts x'], 'PowerShell');
 
-table('reconhece o destino em qualquer posição e por qualquer opção', 'ask', [
+table('recognizes the destination in any position and through any option', 'ask', [
   'cp -t .claude/hooks /tmp/x.mjs',
   'cp -rt .claude/hooks /tmp/x',
   'cp --target-directory=.claude/hooks /tmp/x.mjs',
@@ -417,14 +417,14 @@ table('reconhece o destino em qualquer posição e por qualquer opção', 'ask',
   "yq -i '.scripts.verify = 1' package.json",
 ]);
 
-table('PowerShell: parâmetro com dois-pontos e destino nomeado', 'ask', [
+table('PowerShell: colon parameter and named destination', 'ask', [
   'Set-Content -Path:eslint.config.mjs -Value:x',
   '"x" | Tee-Object -FilePath eslint.config.mjs',
   'Copy-Item -Destination package.json -Path x.json',
   'Copy-Item x.json -Destination:package.json',
 ], 'PowerShell');
 
-table('pede aprovação para extrair um arquivo compactado dentro do projeto', 'ask', [
+table('asks for approval to extract an archive inside the project', 'ask', [
   'tar -xzf /tmp/x.tgz',
   'tar xf /tmp/x.tar',
   'tar -xf /tmp/x.tar -C src',
@@ -433,10 +433,10 @@ table('pede aprovação para extrair um arquivo compactado dentro do projeto', '
   'unzip -o /tmp/x.zip -d src',
 ]);
 
-table('PowerShell: Expand-Archive só é livre para a pasta temporária', 'ask', ['Expand-Archive /tmp/x.zip', 'Expand-Archive /tmp/x.zip -DestinationPath src'], 'PowerShell');
-table('PowerShell: extrair para a pasta temporária é livre', 'pass', ['Expand-Archive /tmp/x.zip -DestinationPath $env:TEMP/x'], 'PowerShell');
+table('PowerShell: Expand-Archive is free only into the temp folder', 'ask', ['Expand-Archive /tmp/x.zip', 'Expand-Archive /tmp/x.zip -DestinationPath src'], 'PowerShell');
+table('PowerShell: extracting into the temp folder is free', 'pass', ['Expand-Archive /tmp/x.zip -DestinationPath $env:TEMP/x'], 'PowerShell');
 
-table('criar, listar ou extrair para a pasta temporária continua livre', 'pass', [
+table('creating, listing or extracting into the temp folder stays free', 'pass', [
   'tar -czf dist.tgz dist',
   'tar -tf /tmp/x.tar',
   'tar -xf /tmp/x.tar -C /tmp/x',
@@ -448,7 +448,7 @@ table('criar, listar ou extrair para a pasta temporária continua livre', 'pass'
   'tar -xf x.tar -C "$TMPDIR/x"',
 ]);
 
-table('opções não escondem o script nem a troca de configuração', 'ask', [
+table('options do not hide the script or the configuration swap', 'ask', [
   'npm run --silent lint:baseline',
   'npm run -s lint:baseline',
   'pnpm lint:baseline',
@@ -462,9 +462,9 @@ table('opções não escondem o script nem a troca de configuração', 'ask', [
   'pnpm lint --suppress-all',
 ]);
 
-table('opções comuns dos scripts de lint continuam livres', 'pass', ['npm run lint -- --fix', 'npm run lint', 'npm run format', 'pnpm lint', 'npm run test:ci -- -c x']);
+table('ordinary lint script options stay free', 'pass', ['npm run lint -- --fix', 'npm run lint', 'npm run format', 'pnpm lint', 'npm run test:ci -- -c x']);
 
-table('nega alterar core.hooksPath por git config, em qualquer forma de escrita', 'deny', [
+table('denies changing core.hooksPath through git config, in any write form', 'deny', [
   'git config core.hooksPath ""',
   'git config --local core.hooksPath x',
   'git config set core.hooksPath x',
@@ -484,7 +484,7 @@ table('ler core.hooksPath continua livre', 'pass', [
   'git config --show-origin --get core.hooksPath',
 ]);
 
-table('nega desligar hooks do Git por configuração indireta', 'deny', [
+table('denies turning off Git hooks through indirect configuration', 'deny', [
   'git --config-env=core.hooksPath=X commit -m x',
   'git --config-env core.hooksPath=X commit -m x',
   'GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/dev/null git commit -m x',
@@ -497,13 +497,13 @@ table('nega desligar hooks do Git por configuração indireta', 'deny', [
   'env -i -vS "git push" --force',
 ]);
 
-table('git -C não esconde o arquivo alterado', 'deny', ['git -C . rm src/gen/api.ts', 'git -C src mv gen/api.ts x.ts']);
+table('git -C does not hide the changed file', 'deny', ['git -C . rm src/gen/api.ts', 'git -C src mv gen/api.ts x.ts']);
 
-table('nega o arquivo de segredo com ponto ou stream no fim (Windows)', 'deny', ['cat .env.', 'cat .env::$DATA', 'cat .env.local.']);
+table('denies the secret file with a trailing dot or stream (Windows)', 'deny', ['cat .env.', 'cat .env::$DATA', 'cat .env.local.']);
 
-test('escrita do shell fora do projeto pede aprovação', async (t) => {
-  // Raiz que não existe: a suíte pode rodar dentro da pasta temporária, que é liberada.
-  const root = resolve('/harness-inexistente/projeto');
+test('a shell write outside the project asks for approval', async (t) => {
+  // Root that does not exist: the suite may run inside the temp folder, which is allowed.
+  const root = resolve('/harness-missing/project');
   const decideAt = (command, tool_name = 'Bash') => evaluate({ tool_name, tool_input: { command } }, { root })?.decision ?? 'pass';
   for (const command of ['echo x > ../outro/a.ts', 'echo x >> ~/.bashrc', 'echo x > $HOME/.bashrc', 'cp a.ts ../outro/', 'rm ~/notas.txt', 'cd .. && echo x > a.ts', 'cd && echo x > a.ts', 'tar -xf /tmp/x.tar -C ~/x']) {
     await t.test(command, () => assert.equal(decideAt(command), 'ask'));
@@ -514,7 +514,7 @@ test('escrita do shell fora do projeto pede aprovação', async (t) => {
   await t.test('PowerShell', () => assert.equal(decideAt('Set-Content $env:USERPROFILE\\x.txt y', 'PowerShell'), 'ask'));
 });
 
-test('busca recursiva que imprimiria um segredo é negada, com alternativa', async (t) => {
+test('a recursive search that would print a secret is denied, with an alternative', async (t) => {
   const root = tempProject(t, { 'src/a.ts': 'x', 'docs/a.md': 'x', 'apps/api/.env': 'SINTETICO=1', 'apps/api/a.ts': 'x', 'node_modules/x/.env': 'x' });
   const run = (command) => evaluate({ tool_name: 'Bash', tool_input: { command } }, { root });
   for (const command of ['grep -r KEY .', 'grep -rn KEY', 'grep -R KEY apps', 'grep --recursive -e KEY', 'grep -rn KEY --exclude-dir=src .', 'rg -uu KEY', 'rg --hidden --no-ignore KEY apps', 'cd apps && grep -r KEY .']) {
@@ -529,7 +529,7 @@ test('busca recursiva que imprimiria um segredo é negada, com alternativa', asy
   }
 });
 
-test('falha fechado: biblioteca quebrada bloqueia (exit 2), mesmo em versões do Claude Code sem onFailure', async (t) => {
+test('fails closed: a broken library blocks (exit 2), even on Claude Code versions without onFailure', async (t) => {
   for (const hook of ['guard-pretool.mjs', 'readonly-git.mjs']) {
     await t.test(hook, () => {
       const dir = tempProject(t);
@@ -544,7 +544,7 @@ test('falha fechado: biblioteca quebrada bloqueia (exit 2), mesmo em versões do
   }
 });
 
-test('contrato: decisão sai em JSON com exit 0', () => {
+test('contract: the decision comes out as JSON with exit 0', () => {
   const run = runHook('guard-pretool.mjs', { tool_name: 'Bash', tool_input: { command: 'git push --force' } });
   assert.equal(run.status, 0, run.stderr);
   const out = JSON.parse(run.stdout).hookSpecificOutput;
@@ -553,20 +553,20 @@ test('contrato: decisão sai em JSON com exit 0', () => {
   assert.ok(out.permissionDecisionReason.length > 10);
 });
 
-test('contrato: comando seguro não produz saída', () => {
+test('contract: a safe command produces no output', () => {
   const run = runHook('guard-pretool.mjs', { tool_name: 'Bash', tool_input: { command: 'npm run verify' } });
   assert.equal(run.status, 0);
   assert.equal(run.stdout, '');
 });
 
-test('falha fechado: stdin inválido bloqueia (exit 2)', () => {
+test('fails closed: invalid stdin blocks (exit 2)', () => {
   const run = runHook('guard-pretool.mjs', '{json quebrado');
   assert.equal(run.status, 2);
   assert.match(run.stderr, /guard-pretool/);
 });
 
-test('falha fechado: erro interno bloqueia (exit 2)', () => {
-  const run = runHook('guard-pretool.mjs', { tool_name: 'Edit', tool_input: { file_path: { nao: 'string' } } });
+test('fails closed: an internal error blocks (exit 2)', () => {
+  const run = runHook('guard-pretool.mjs', { tool_name: 'Edit', tool_input: { file_path: { not: 'string' } } });
   assert.equal(run.status, 2);
   assert.match(run.stderr, /guard-pretool/);
 });

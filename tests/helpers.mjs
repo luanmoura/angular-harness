@@ -1,4 +1,4 @@
-// Utilitários compartilhados pelas suítes (zero dependências externas).
+// Utilities shared by the suites (zero external dependencies).
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -28,7 +28,7 @@ export function writeFiles(dir, files) {
   }
 }
 
-/** Cria um diretório temporário com os arquivos dados e o remove ao fim do teste. */
+/** Creates a temp directory with the given files and removes it at the end of the test. */
 export function tempProject(t, files = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'harness-test-'));
   t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 3 }));
@@ -59,15 +59,15 @@ export function linkedTmpdir(t) {
 }
 
 const GIT_FLAGS = [
-  '-c', 'user.name=teste',
-  '-c', 'user.email=teste@example.invalid',
+  '-c', 'user.name=test',
+  '-c', 'user.email=test@example.invalid',
   '-c', 'core.autocrlf=false',
   '-c', 'commit.gpgsign=false',
 ];
 
 export function git(cwd, ...args) {
   const run = spawnSync('git', [...GIT_FLAGS, ...args], { cwd, encoding: 'utf8' });
-  if (run.status !== 0) throw new Error('git ' + args.join(' ') + ' falhou: ' + run.stderr);
+  if (run.status !== 0) throw new Error('git ' + args.join(' ') + ' failed: ' + run.stderr);
   return run.stdout;
 }
 

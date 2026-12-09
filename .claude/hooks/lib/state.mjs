@@ -1,4 +1,4 @@
-// Estado por sessão do Stop hook, guardado fora do projeto. Independe de Git: compara o conteúdo do código.
+// Per-session state of the Stop hook, kept outside the project. Independent of Git: compares the content of the code.
 
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -6,16 +6,16 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 const CODE_DIRS = ['src', 'libs', 'projects', 'apps', 'packages', 'e2e', 'tokens', 'eslint', 'public', 'scripts', '.claude/hooks/lib'];
-/** No repositório do kit, o código verificado é o próprio harness. */
+/** In the kit repository, the verified code is the harness itself. */
 const KIT_DIRS = ['kit', 'config', 'evals', 'tests', 'fixtures', '.github', '.claude/hooks', '.claude/rules', '.claude/agents'];
 const IGNORED = new Set(['node_modules', 'dist', '.angular', '.git', 'coverage', 'reports', 'test-results', 'playwright-report']);
-/** Recriado por `tokens:build` a cada verificação: uma worktree nova ainda não o tem. */
+/** Recreated by `tokens:build` on every check: a new worktree does not have it yet. */
 const GENERATED = 'src/styles/tokens.css';
 const ROOT_CONFIG = /\.(?:json|[cm]?[jt]s)$|^\.(?:prettier|stylelint|eslint|lighthouse|npm)/;
 
 const sha = (value) => createHash('sha256').update(value).digest('hex');
 
-/** Hash do conteúdo de tudo que pode mudar o resultado de `npm run verify:fast`. */
+/** Hash of the content of everything that can change the result of `npm run verify:fast`. */
 export function codeFingerprint(root) {
   const hash = createHash('sha256');
   const add = (dir, entry, rel) => {
@@ -50,10 +50,10 @@ function list(dir) {
 function stateFile(root, sessionId) {
   const dir = join(tmpdir(), 'angular-harness', sha(resolve(root)).slice(0, 16));
   mkdirSync(dir, { recursive: true });
-  return join(dir, sha(String(sessionId ?? 'sem-sessao')).slice(0, 32) + '.json');
+  return join(dir, sha(String(sessionId ?? 'no-session')).slice(0, 32) + '.json');
 }
 
-/** { verified: hash do último código sabidamente ok, failure: hash do último erro, blocks: bloqueios seguidos } */
+/** { verified: hash of the last code known to pass, failure: hash of the last error, blocks: blocks in a row } */
 export function readState(root, sessionId) {
   try {
     return JSON.parse(readFileSync(stateFile(root, sessionId), 'utf8'));
