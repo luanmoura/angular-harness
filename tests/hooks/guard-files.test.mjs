@@ -1,4 +1,4 @@
-// guard-pretool: ferramentas de arquivo (Edit, Write, NotebookEdit).
+// guard-pretool: file tools (Edit, Write, NotebookEdit).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, symlinkSync } from 'node:fs';
@@ -16,10 +16,10 @@ const table = (title, expected, files, root = REPO_ROOT) =>
   test(title, async (t) => {
     for (const file of files) await t.test(file, () => assert.equal(edit(file, 'a', 'b', root), expected));
   });
-// Raiz fictícia longe do tmpdir (que é gravável): vale mesmo se este projeto estiver clonado dentro dele.
-const FAR_ROOT = resolve('/projeto-ficticio/app');
+// Fake root far from tmpdir (which is writable): holds even if this project is cloned inside it.
+const FAR_ROOT = resolve('/fake-project/app');
 
-table('nega segredos, gerados, lockfiles e specs de aceite', 'deny', [
+table('denies secrets, generated files, lockfiles and acceptance specs', 'deny', [
   '.env',
   '.env.local',
   '.env.production',
@@ -37,20 +37,20 @@ table('nega segredos, gerados, lockfiles e specs de aceite', 'deny', [
   'src/app/checkout.acceptance.spec.ts',
 ]);
 
-table('nega edição fora do projeto, inclusive em outro disco', 'deny', [
-  '../fora-do-repo.ts',
+table('denies editing outside the project, including on another drive', 'deny', [
+  '../outside-the-repo.ts',
   process.platform === 'win32' ? 'Q:/outro/x.ts' : '/etc/x.ts',
   join(homedir(), '.bashrc'),
   join(homedir(), '.claude', 'settings.json'),
 ], FAR_ROOT);
 
-table('permite os diretórios de trabalho do próprio Claude Code', 'pass', [
+table("allows Claude Code's own working directories", 'pass', [
   join(homedir(), '.claude', 'plans', 'plano.md'),
   join(homedir(), '.claude', 'projects', 'p', 'memory', 'MEMORY.md'),
   join(tmpdir(), 'claude', 's', '1', 'scratchpad', 'x.mjs'),
 ]);
 
-table('pede aprovação para tudo que define ou executa gates', 'ask', [
+table('asks for approval for everything that defines or runs gates', 'ask', [
   'package.json',
   'angular.json',
   'Angular.json',
@@ -101,7 +101,7 @@ table('pede aprovação para tudo que define ou executa gates', 'ask', [
   'e2e/checkout.spec.ts-snapshots/home-chromium-linux.png',
 ]);
 
-table('não atrapalha código comum', 'pass', [
+table('does not get in the way of ordinary code', 'pass', [
   'src/app/app.ts',
   'src/app/features/invoices/invoices.routes.ts',
   '.env.example',
@@ -110,7 +110,7 @@ table('não atrapalha código comum', 'pass', [
   '..config/x.ts',
 ]);
 
-test('segue symlink até o destino protegido', (t) => {
+test('follows a symlink to the protected target', (t) => {
   const root = tempProject(t, { 'src/gen/api.ts': 'x' });
   mkdirSync(join(root, 'src/app'));
   symlinkSync(join(root, 'src/gen'), join(root, 'src/app/alias'), 'junction');
@@ -136,7 +136,7 @@ test('cobre NotebookEdit', () => {
 
 const SPEC = "it('soma', () => {\n  expect(total).toBe(42);\n  expect(items).toHaveLength(2);\n});\n";
 
-test('specs: pergunta quando a edição enfraquece a verificação', async (t) => {
+test('specs: asks when the edit weakens verification', async (t) => {
   const root = tempProject(t, { 'src/a.spec.ts': SPEC, 'src/a.characterization.spec.ts': SPEC });
   const cases = {
     'remove expect': ['  expect(items).toHaveLength(2);\n', ''],
@@ -153,18 +153,18 @@ test('specs: pergunta quando a edição enfraquece a verificação', async (t) =
   for (const [name, [before, after]] of Object.entries(cases)) {
     await t.test(name, () => assert.equal(edit('src/a.spec.ts', before, after, root), 'ask'));
   }
-  await t.test('Write que reduz asserções', () => {
+  await t.test('Write that removes assertions', () => {
     assert.equal(write('src/a.spec.ts', "it('x', () => {});", root), 'ask');
   });
-  await t.test('caracterização existente', () => {
+  await t.test('existing characterization', () => {
     assert.equal(edit('src/a.characterization.spec.ts', 'soma', 'soma ok', root), 'ask');
   });
 });
 
-test('specs: não atrapalha evolução legítima', async (t) => {
+test('specs: does not get in the way of legitimate changes', async (t) => {
   const root = tempProject(t, { 'src/a.spec.ts': SPEC });
-  await t.test('renomear teste', () => assert.equal(edit('src/a.spec.ts', 'soma', 'soma itens', root), 'pass'));
-  await t.test('adicionar asserção', () => {
+  await t.test('rename a test', () => assert.equal(edit('src/a.spec.ts', 'sum', 'sum items', root), 'pass'));
+  await t.test('add an assertion', () => {
     const more = 'expect(total).toBe(42);\n  expect(x).toBe(1);';
     assert.equal(edit('src/a.spec.ts', 'expect(total).toBe(42);', more, root), 'pass');
   });
@@ -174,20 +174,20 @@ test('specs: não atrapalha evolução legítima', async (t) => {
   });
 });
 
-test('axe: exceção exige waiver na mesma linha ou no comentário imediatamente acima', async (t) => {
+test('axe: an exception needs a waiver on the same line or in the comment right above', async (t) => {
   const from = 'const r = new AxeBuilder({ page }).analyze();';
   const bypass = "const r = new AxeBuilder({ page }).disableRules(['color-contrast']).analyze();";
   const root = tempProject(t, { 'e2e/a11y.spec.ts': from + '\nexpect(r).toEqual([]);\n' });
   const run = (to) => edit('e2e/a11y.spec.ts', from, to, root);
-  await t.test('sem waiver', () => assert.equal(run(bypass), 'ask'));
+  await t.test('no waiver', () => assert.equal(run(bypass), 'ask'));
   await t.test('linha acima', () => assert.equal(run('// a11y-waiver: #412\n' + bypass), 'pass'));
   await t.test('mesma linha', () => assert.equal(run(bypass + ' // a11y-waiver: #412'), 'pass'));
-  await t.test('waiver distante não vale', () => {
+  await t.test('a distant waiver does not count', () => {
     assert.equal(run('// a11y-waiver: #412\nconst z = 1;\n' + bypass), 'ask');
   });
 });
 
-test('código: pergunta em supressões e padrões de alto risco', async (t) => {
+test('code: asks on suppressions and high-risk patterns', async (t) => {
   const cases = {
     'eslint-disable': ['src/a.ts', '// eslint-disable-next-line\nconst x = 1;'],
     'ts-ignore': ['src/a.ts', '// @ts-ignore\nconst x = 1;'],
@@ -195,8 +195,8 @@ test('código: pergunta em supressões e padrões de alto risco', async (t) => {
     'Stryker disable': ['src/a.ts', '// Stryker disable all\nconst x = 1;'],
     bypassSecurityTrust: ['src/bio.ts', 'sanitizer.bypassSecurityTrustHtml(bio);'],
     'new Function': ['src/calc.ts', 'new Function("return " + e);'],
-    'token em localStorage': ['src/session.ts', "localStorage.setItem('access_token', jwt);"],
-    'token em localStorage por índice': ['src/session.ts', "localStorage['token'] = jwt;"],
+    'token in localStorage': ['src/session.ts', "localStorage.setItem('access_token', jwt);"],
+    'token in localStorage by index': ['src/session.ts', "localStorage['token'] = jwt;"],
     'unsafe-eval': ['src/index.html', "<meta content=\"script-src 'unsafe-eval'\">"],
   };
   for (const [name, [file, content]] of Object.entries(cases)) {
@@ -204,14 +204,14 @@ test('código: pergunta em supressões e padrões de alto risco', async (t) => {
   }
 });
 
-test('mock do próprio módulo testado pede aprovação', () => {
+test('mocking the module under test asks for approval', () => {
   const content = "vi.mock('./cart');\nit('x', () => {\n  expect(total()).toBe(1);\n});\n";
   const result = evaluate({ tool_name: 'Write', tool_input: { file_path: 'src/app/cart.spec.ts', content } }, { root: REPO_ROOT });
   assert.equal(result?.decision, 'ask');
   assert.match(result.reason, /mock/);
 });
 
-test('código gerado é protegido em qualquer projeto do workspace', () => {
+test('generated code is protected in every workspace project', () => {
   for (const file of ['src/gen/api.ts', 'projects/loja/src/gen/api.ts', 'libs/api/src/gen/client.ts']) assert.equal(edit(file), 'deny', file);
   assert.equal(edit('src/app/general.ts'), 'pass');
   assert.equal(edit('src/app/gen/x.ts'), 'pass');

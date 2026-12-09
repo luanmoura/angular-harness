@@ -1,5 +1,5 @@
-// Classificação única de caminhos, usada por Edit/Write, pelo shell e pela validação do patch no CI.
-// Todas as regras ignoram caixa: Windows e macOS resolvem `.ENV` e `.env` para o mesmo arquivo.
+// Single path classification, used by Edit/Write, by the shell and by the patch check in CI.
+// Every rule ignores case: Windows and macOS resolve `.ENV` and `.env` to the same file.
 
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -15,17 +15,17 @@ const SECRET = [
   /(^|\/)\.config\/(gh|gcloud)(\/|$)/i,
   /(^|\/)\.docker\/config\.json$/i,
   /(^|\/)\.claude\/\.credentials\.json$/i,
-  // O .npmrc do projeto é config versionada; o do usuário guarda o token do registro.
+  // The project's .npmrc is versioned config; the user's one holds the registry token.
   /^(~|\$\{?HOME\}?|\$env:(HOME|USERPROFILE)|%USERPROFILE%|\/root|(\/[a-z]|[a-z]:)?\/(home|Users)\/[^/]+)\/\.npmrc$/i,
 ];
 const ENV_FILES = ['.env', '.env.local', '.env.development', '.env.production'];
 
 const DENY = [
-  [/(^|\/)(package-lock\.json|npm-shrinkwrap\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?)$/i, 'lockfile só muda pelo gerenciador de pacotes'],
-  [/^\.git(\/|$)/i, 'metadados do Git'],
-  [/(^|\/)src\/gen(\/|$)/i, 'código gerado; altere a fonte e rode o gerador'],
-  [/(^|\/)environments\/environment\.prod(uction)?\.ts$/i, 'ambiente de produção'],
-  [/\.acceptance\.spec\.ts$/i, 'spec de aceite pertence ao humano'],
+  [/(^|\/)(package-lock\.json|npm-shrinkwrap\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?)$/i, 'the lockfile only changes through the package manager'],
+  [/^\.git(\/|$)/i, 'Git metadata'],
+  [/(^|\/)src\/gen(\/|$)/i, 'generated code; change the source and run the generator'],
+  [/(^|\/)environments\/environment\.prod(uction)?\.ts$/i, 'production environment'],
+  [/\.acceptance\.spec\.ts$/i, 'acceptance specs belong to the human'],
 ];
 
 const ASK = [
@@ -60,7 +60,7 @@ export function isSecret(path) {
   return SECRET.some((re) => re.test(p));
 }
 
-/** Nome de arquivo casa com o glob do shell? Glob malformado não casa com nada. */
+/** Does the file name match the shell glob? A malformed glob matches nothing. */
 export function matchesGlob(name, glob) {
   const pattern = glob.replace(/[.+^$(){}|\\]/g, '\\$&').replaceAll('*', '.*').replaceAll('?', '.').replaceAll('[!', '[^');
   try {
@@ -70,24 +70,24 @@ export function matchesGlob(name, glob) {
   }
 }
 
-/** O glob do shell (.en*, .e??, .[e]nv) pode se expandir para um arquivo .env. */
+/** The shell glob (.en*, .e??, .[e]nv) may expand to a .env file. */
 export function globsSecret(path) {
   const base = String(path).split(/[\\/]/).pop();
   return /^\.(?!\**$).*[*?[]/.test(base) && ENV_FILES.some((file) => matchesGlob(file, base));
 }
 
-/** Classifica um caminho relativo ao projeto: { decision: 'deny' | 'ask', reason } ou null. */
+/** Classifies a project-relative path: { decision: 'deny' | 'ask', reason } or null. */
 export function classify(rel) {
-  if (isSecret(rel)) return { decision: 'deny', reason: rel + ' é um arquivo de segredo.' };
+  if (isSecret(rel)) return { decision: 'deny', reason: rel + ' is a secret file.' };
   const denied = DENY.find(([re]) => re.test(rel));
-  if (denied) return { decision: 'deny', reason: rel + ' é protegido (' + denied[1] + '). Peça ao humano.' };
+  if (denied) return { decision: 'deny', reason: rel + ' is protected (' + denied[1] + '). Ask the human.' };
   if (ASK.some((re) => re.test(rel) || re.test(rel + '/'))) {
-    return { decision: 'ask', reason: rel + ' define ou executa gates de qualidade. Confirme que a mudança não afrouxa as travas.' };
+    return { decision: 'ask', reason: rel + ' defines or runs quality gates. Confirm that the change does not loosen the guards.' };
   }
   return null;
 }
 
-/** Resolve symlinks no ancestral existente mais próximo (o arquivo em si pode ainda não existir). */
+/** Resolves symlinks at the nearest existing ancestor (the file itself may not exist yet). */
 function realPath(abs) {
   const missing = [];
   let current = abs;
@@ -100,7 +100,7 @@ function realPath(abs) {
   return join(realpathSync.native(current), ...missing);
 }
 
-/** Git Bash escreve C:\x como /c/x e monta a pasta temporária do usuário em /tmp. */
+/** Git Bash writes C:\x as /c/x and mounts the user's temp folder at /tmp. */
 function fromMsys(path) {
   return process.platform === 'win32' ? path.replace(/^\/tmp(?=\/|$)/, () => tmpdir()).replace(/^\/([a-z])(?=\/|$)/i, '$1:') : path;
 }
@@ -123,7 +123,7 @@ export function isInside(abs, dir) {
   return rel === '' || (!isAbsolute(rel) && rel !== '..' && !/^\.\.[\\/]/.test(rel));
 }
 
-/** Repositório Git que contém `path`: { top, common, linked }, lendo os arquivos do Git sem executá-lo; null fora de um. */
+/** Git repository that contains `path`: { top, common, linked }, read from the Git files without running Git; null outside one. */
 function repository(path) {
   let top = path;
   while (!existsSync(join(top, '.git'))) {
@@ -135,15 +135,15 @@ function repository(path) {
   if (statSync(dotGit).isDirectory()) return { top, common: realPath(dotGit), linked: false };
   const read = (file) => (existsSync(file) ? readFileSync(file, 'utf8').trim() : '');
   const gitDir = resolve(top, read(dotGit).replace(/^gitdir:\s*/, ''));
-  // O Git guarda o caminho de volta: um arquivo .git forjado não transforma uma pasta qualquer em worktree.
+  // Git keeps the path back: a forged .git file does not turn any folder into a worktree.
   const back = read(join(gitDir, 'gitdir'));
   const linked = back !== '' && realPath(resolve(gitDir, back)) === realPath(dotGit);
   return { top, common: realPath(linked ? resolve(gitDir, read(join(gitDir, 'commondir'))) : gitDir), linked };
 }
 
 /**
- * Raiz do projeto para `path`: a worktree vinculada que o contém, se for do mesmo repositório, ou `base`.
- * Em uma worktree, CLAUDE_PROJECT_DIR (`base`) continua apontando para a raiz em que a sessão começou.
+ * Project root for `path`: the linked worktree that contains it, if it belongs to the same repository, or `base`.
+ * In a worktree, CLAUDE_PROJECT_DIR (`base`) still points to the root the session started in.
  */
 export function projectRoot(path, base) {
   const here = repository(path);
@@ -153,7 +153,7 @@ export function projectRoot(path, base) {
   return join(here.top, relative(home.top, base));
 }
 
-/** Devolve as formas do caminho relativas à raiz (literal e após symlinks) e se alguma sai do projeto. */
+/** Returns the root-relative forms of the path (literal and after symlinks) and whether any leaves the project. */
 export function locate(raw, { root, cwd = root, home = '' }) {
   const expanded = fromMsys(raw).replace(TEMP, () => tmpdir());
   const path = home ? expanded.replace(HOME, () => home) : expanded;

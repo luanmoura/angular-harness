@@ -1,11 +1,11 @@
 #!/usr/bin/env node
-// Stop: o turno só termina se o código alterado nesta sessão passar em `npm run verify:fast`.
-// - Compara o conteúdo do código com a baseline da sessão (session-baseline.mjs): commitar não escapa,
-//   e turnos sem mudança de código não pagam o custo.
-// - Em uma worktree, verifica a worktree, e não a raiz em que a sessão começou.
-// - Travar ou estourar o tempo conta como falha.
-// - Anti-loop: libera se o mesmo erro se repetir ou após MAX_BLOCKS bloqueios seguidos, avisando o humano.
-// Contrato: exit 0 libera; exit 2 bloqueia e devolve stderr ao agente; exit 1 avisa sem bloquear (infraestrutura).
+// Stop: the turn only ends if the code changed in this session passes `npm run verify:fast`.
+// - Compares the content of the code with the session baseline (session-baseline.mjs): committing does not escape it,
+//   and turns without code changes do not pay the cost.
+// - In a worktree, checks the worktree, not the root the session started in.
+// - Hanging or running out of time counts as a failure.
+// - Anti-loop: lets the turn end if the same error repeats or after MAX_BLOCKS blocks in a row, warning the human.
+// Contract: exit 0 lets it end; exit 2 blocks and returns stderr to the agent; exit 1 warns without blocking (infrastructure).
 
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -15,7 +15,7 @@ import { projectRoot } from './lib/paths.mjs';
 import { codeFingerprint, readState, writeState } from './lib/state.mjs';
 
 const MAX_BLOCKS = 4;
-const TIMEOUT_MS = Number(process.env.HARNESS_VERIFY_TIMEOUT_MS) || 540_000; // menor que o timeout do hook em settings.json
+const TIMEOUT_MS = Number(process.env.HARNESS_VERIFY_TIMEOUT_MS) || 540_000; // lower than the hook timeout in settings.json
 const IS_WIN = process.platform === 'win32';
 
 function warn(message) {
@@ -23,7 +23,7 @@ function warn(message) {
   process.exit(1);
 }
 
-/** Encerra o npm e toda a árvore de processos (ng, vitest, navegadores). */
+/** Kills npm and its whole process tree (ng, vitest, browsers). */
 function killTree(child) {
   if (IS_WIN) spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
   else process.kill(-child.pid, 'SIGKILL');
@@ -57,7 +57,7 @@ function runScript(root, script) {
   });
 }
 
-/** Remove o que varia entre execuções idênticas (cores, horários, durações, endereços) para reconhecer o mesmo erro. */
+/** Strips what varies between identical runs (colors, times, durations, addresses) to recognize the same error. */
 function normalize(output) {
   return output
     .replace(/\u001b\[[0-9;]*m/g, '')
@@ -74,7 +74,7 @@ async function main() {
   try {
     event = JSON.parse(readFileSync(0, 'utf8'));
   } catch {
-    // Sem evento não há sessão conhecida: segue e verifica.
+    // Without an event there is no known session: go on and verify.
   }
 
   const base = resolve(process.env.CLAUDE_PROJECT_DIR || event.cwd || process.cwd());
@@ -86,28 +86,28 @@ async function main() {
   const state = readState(root, event.session_id);
   const current = codeFingerprint(root);
   if (state.verified === current) return;
-  // Worktree aberta no meio da sessão não tem baseline própria: vale a da raiz, se o código é o mesmo.
+  // A worktree opened mid-session has no baseline of its own: the root's counts, if the code is the same.
   if (worktree && !state.verified && !state.failure && readState(base, event.session_id).verified === current) return;
 
   let pkg;
   try {
     pkg = JSON.parse(readFileSync(manifest, 'utf8'));
   } catch (error) {
-    console.error('package.json inválido: ' + error.message);
+    console.error('invalid package.json: ' + error.message);
     process.exit(2);
   }
   const script = ['verify:fast', 'verify'].find((name) => pkg.scripts?.[name]);
-  if (!script) warn('nenhum script "verify:fast" ou "verify" em package.json.');
+  if (!script) warn('no "verify:fast" or "verify" script in package.json.');
   let run;
   if ((pkg.dependencies || pkg.devDependencies) && !existsSync(join(root, 'node_modules'))) {
-    const missing = 'dependências não instaladas; rode npm ci. O código desta sessão NÃO foi verificado.';
+    const missing = 'dependencies not installed; run npm ci. The code of this session was NOT verified.';
     if (!worktree) warn(missing);
-    // Worktree nova nasce sem node_modules: só avisar faria o gate nunca rodar nela.
-    run = { code: 1, output: missing + ' Pasta: ' + root };
+    // A new worktree starts without node_modules: only warning would mean the gate never runs in it.
+    run = { code: 1, output: missing + ' Folder: ' + root };
   }
 
   run ??= await runScript(root, script);
-  if (run.error) warn('não consegui executar npm run ' + script + ' (' + run.error.message + '). O código NÃO foi verificado.');
+  if (run.error) warn('could not run npm run ' + script + ' (' + run.error.message + '). The code was NOT verified.');
   if (run.code === 0 && !run.timedOut) {
     writeState(root, event.session_id, { verified: current });
     return;
@@ -120,14 +120,14 @@ async function main() {
 
   if (repeated || blocks >= MAX_BLOCKS) {
     writeState(root, event.session_id, { ...state, failure, blocks: 0 });
-    const why = repeated ? 'o mesmo erro se repetiu' : blocks + ' tentativas seguidas falharam';
-    process.stdout.write(JSON.stringify({ systemMessage: 'Verificação VERMELHA: npm run ' + script + ' não passou e ' + why + '. O turno foi liberado para evitar loop; revise antes de confiar no resultado.' }));
+    const why = repeated ? 'the same error repeated' : blocks + ' attempts in a row failed';
+    process.stdout.write(JSON.stringify({ systemMessage: 'Verification RED: npm run ' + script + ' did not pass and ' + why + '. The turn was let through to avoid a loop; review before trusting the result.' }));
     return;
   }
 
   writeState(root, event.session_id, { ...state, failure, blocks: blocks + 1 });
-  const cause = run.timedOut ? 'excedeu o tempo limite de ' + TIMEOUT_MS / 1000 + ' s (teste travado ou em modo watch?)' : 'falhou (exit ' + run.code + ')';
-  console.error('npm run ' + script + ' ' + cause + '. Corrija a causa antes de concluir:\n' + tail);
+  const cause = run.timedOut ? 'exceeded the time limit of ' + TIMEOUT_MS / 1000 + ' s (hung test or watch mode?)' : 'failed (exit ' + run.code + ')';
+  console.error('npm run ' + script + ' ' + cause + '. Fix the cause before finishing:\n' + tail);
   process.exitCode = 2;
 }
 

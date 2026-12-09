@@ -1,12 +1,12 @@
 #!/usr/bin/env node
-// PreToolUse (Edit|Write|NotebookEdit|Bash|PowerShell e ferramentas MCP): aplica a política de lib/policy.mjs.
-// Contrato: decisão (deny/ask) em JSON no stdout com exit 0; sem saída = segue o fluxo normal de permissões.
-// Falha fechado: evento ilegível, biblioteca quebrada ou erro interno bloqueia com exit 2.
+// PreToolUse (Edit|Write|NotebookEdit|Bash|PowerShell and MCP tools): applies the policy in lib/policy.mjs.
+// Contract: a decision (deny/ask) as JSON on stdout with exit 0; no output = the normal permission flow goes on.
+// Fails closed: an unreadable event, a broken library or an internal error blocks with exit 2.
 
 import { readFileSync } from 'node:fs';
 
 try {
-  // Importação dinâmica: um erro nas bibliotecas cai no catch, e não em exit 1, que o Claude Code não trata como bloqueio.
+  // Dynamic import: an error in the libraries lands in the catch, not in exit 1, which Claude Code does not treat as a block.
   const { evaluate } = await import('./lib/policy.mjs');
   const event = JSON.parse(readFileSync(0, 'utf8'));
   const result = evaluate(event, { root: process.env.CLAUDE_PROJECT_DIR || event.cwd });
@@ -20,6 +20,6 @@ try {
     }));
   }
 } catch (error) {
-  console.error('guard-pretool: não consegui avaliar a ação, então ela foi bloqueada (' + error.message + ').');
+  console.error('guard-pretool: could not evaluate the action, so it was blocked (' + error.message + ').');
   process.exit(2);
 }

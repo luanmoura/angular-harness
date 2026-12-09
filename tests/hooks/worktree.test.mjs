@@ -1,5 +1,5 @@
-// Worktree aberta na sessão: CLAUDE_PROJECT_DIR continua na raiz original e só o cwd do evento aponta para ela.
-// Os hooks precisam julgar a worktree com as mesmas regras da raiz, e não a raiz no lugar dela.
+// Worktree opened in the session: CLAUDE_PROJECT_DIR stays at the original root and only the event cwd points to it.
+// The hooks must judge the worktree by the same rules as the root, not judge the root in its place.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -24,7 +24,7 @@ const files = (mode, manifest = {}) => ({
   'src/a.ts': 'export const a = 1;\n',
   'src/a.spec.ts': "it('soma', () => {\n  expect(total).toBe(42);\n});\n",
 });
-const PLACES = { 'em .claude/worktrees': () => '.claude/worktrees/x', 'em pasta irmã': () => '../' + randomUUID() };
+const PLACES = { 'in .claude/worktrees': () => '.claude/worktrees/x', 'in a sibling folder': () => '../' + randomUUID() };
 
 function addWorktree(t, root, place = '.claude/worktrees/x') {
   const tree = resolve(root, place);
@@ -42,7 +42,7 @@ function session(t, project = files('fail'), place) {
   return { root, tree, stop: (cwd = tree, extra = {}) => hook('stop-verify.mjs', cwd, extra) };
 }
 
-test('Stop: código quebrado na worktree bloqueia, mesmo com o agente em uma subpasta', async (t) => {
+test('Stop: broken code in the worktree blocks, even with the agent in a subfolder', async (t) => {
   for (const [name, place] of Object.entries(PLACES)) {
     await t.test(name, (t) => {
       const { tree, stop } = session(t, files('fail'), place());
@@ -50,26 +50,26 @@ test('Stop: código quebrado na worktree bloqueia, mesmo com o agente em uma sub
       const run = stop(join(tree, 'src'));
       assert.equal(run.status, 2, run.stderr);
       assert.match(run.stderr, /expected 1 to be 2/);
-      assert.ok(existsSync(join(tree, 'runs.log')), 'a verificação precisa rodar na worktree');
+      assert.ok(existsSync(join(tree, 'runs.log')), 'verification must run in the worktree');
     });
   }
 });
 
-test('Stop: worktree igual à raiz no início da sessão não paga a verificação, mesmo sem os tokens gerados', (t) => {
+test('Stop: a worktree equal to the root at session start does not pay for verification, even without the generated tokens', (t) => {
   const { root, tree, stop } = session(t);
   writeFiles(root, { 'src/styles/tokens.css': ':root {}' });
   assert.equal(stop().status, 0);
   assert.equal(existsSync(join(tree, 'runs.log')), false);
 });
 
-test('Stop: na worktree, o trabalho em andamento na raiz não bloqueia o agente', (t) => {
+test('Stop: in the worktree, work in progress at the root does not block the agent', (t) => {
   const { root, stop } = session(t);
-  writeFiles(root, { 'src/a.ts': 'rascunho da pessoa' });
+  writeFiles(root, { 'src/a.ts': "the person's draft" });
   assert.equal(stop().status, 0);
-  assert.equal(stop(root).status, 2, 'de volta à raiz, ela volta a ser verificada');
+  assert.equal(stop(root).status, 2, 'back at the root, it is verified again');
 });
 
-test('Stop: worktree sem dependências bloqueia pedindo npm ci, e desiste se nada mudar', (t) => {
+test('Stop: a worktree without dependencies blocks asking for npm ci, and gives up if nothing changes', (t) => {
   const { tree, stop } = session(t, files('fail', { devDependencies: { x: '1' } }));
   writeFiles(tree, { 'src/a.ts': 'novo' });
   const run = stop();
@@ -77,10 +77,10 @@ test('Stop: worktree sem dependências bloqueia pedindo npm ci, e desiste se nad
   assert.match(run.stderr, /npm ci/);
   const second = stop(tree, { stop_hook_active: true });
   assert.equal(second.status, 0, second.stderr);
-  assert.match(JSON.parse(second.stdout).systemMessage, /VERMELHA/);
+  assert.match(JSON.parse(second.stdout).systemMessage, /RED/);
 });
 
-test('Stop: projeto em subpasta do repositório é verificado na mesma subpasta da worktree', (t) => {
+test('Stop: a project in a repository subfolder is verified in the same subfolder of the worktree', (t) => {
   const top = gitProject(t, Object.fromEntries(Object.entries(files('fail')).map(([name, content]) => ['web/' + name, content])));
   const tree = addWorktree(t, top);
   writeFiles(tree, { 'web/src/a.ts': 'quebrado' });
@@ -89,7 +89,7 @@ test('Stop: projeto em subpasta do repositório é verificado na mesma subpasta 
   assert.ok(existsSync(join(tree, 'web/runs.log')));
 });
 
-test('Stop: worktree de outro repositório não troca a raiz', (t) => {
+test('Stop: a worktree of another repository does not change the root', (t) => {
   const foreign = addWorktree(t, gitProject(t, files('fail')));
   const root = gitProject(t, files('pass'));
   const run = runHook('stop-verify.mjs', { session_id: randomUUID(), cwd: foreign }, { CLAUDE_PROJECT_DIR: root });
@@ -97,11 +97,11 @@ test('Stop: worktree de outro repositório não troca a raiz', (t) => {
   assert.ok(existsSync(join(root, 'runs.log')));
 });
 
-test('guard: arquivo de worktree segue as regras da raiz, com o agente dentro ou fora dela', async (t) => {
+test('guard: a worktree file follows the root rules, with the agent inside or outside it', async (t) => {
   for (const [name, place] of Object.entries(PLACES)) {
     const root = gitProject(t, files('pass'));
     const tree = addWorktree(t, root, place());
-    for (const [from, cwd] of [['de dentro', tree], ['de fora', root]]) {
+    for (const [from, cwd] of [['from inside', tree], ['from outside', root]]) {
       await t.test(name + ', ' + from, () => {
         const edit = (file, old_string = 'a', new_string = 'b') =>
           evaluate({ tool_name: 'Edit', cwd, tool_input: { file_path: join(tree, file), old_string, new_string } }, { root })?.decision ?? 'pass';
@@ -115,7 +115,7 @@ test('guard: arquivo de worktree segue as regras da raiz, com o agente dentro ou
   }
 });
 
-test('guard: caminho relativo no shell parte da worktree', async (t) => {
+test('guard: a relative path in the shell starts from the worktree', async (t) => {
   for (const [name, place] of Object.entries(PLACES)) {
     await t.test(name, (t) => {
       const root = gitProject(t, files('pass'));
@@ -128,7 +128,7 @@ test('guard: caminho relativo no shell parte da worktree', async (t) => {
   }
 });
 
-test('guard: pasta comum em .claude/worktrees, que o Git não conhece, continua protegida', (t) => {
+test('guard: an ordinary folder in .claude/worktrees, unknown to Git, stays protected', (t) => {
   const root = gitProject(t, { '.claude/worktrees/falsa/src/a.ts': 'a', '.claude/worktrees/forjada/src/a.ts': 'a' });
   writeFiles(root, { '.claude/worktrees/forjada/.git': 'gitdir: ' + join(root, '.git/worktrees/forjada').replaceAll('\\', '/') + '\n' });
   for (const name of ['falsa', 'forjada']) {
@@ -137,11 +137,11 @@ test('guard: pasta comum em .claude/worktrees, que o Git não conhece, continua 
   }
 });
 
-test('lint-file: arquivo de worktree é verificado com as ferramentas dela', (t) => {
+test('lint-file: a worktree file is checked with its own tools', (t) => {
   const root = gitProject(t, files('pass'));
   const tree = addWorktree(t, root);
-  writeFiles(tree, { 'node_modules/eslint/bin/eslint.js': "console.log('regra-x'); process.exit(1);" });
+  writeFiles(tree, { 'node_modules/eslint/bin/eslint.js': "console.log('rule-x'); process.exit(1);" });
   const run = runHook('lint-file.mjs', { cwd: tree, tool_input: { file_path: join(tree, 'src/a.ts') } }, { CLAUDE_PROJECT_DIR: root });
   assert.equal(run.status, 2, run.stderr);
-  assert.match(run.stderr, /reprovou src\/a\.ts/);
+  assert.match(run.stderr, /rejected src\/a\.ts/);
 });

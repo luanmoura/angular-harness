@@ -1,13 +1,13 @@
-// Tokenizador de shell suficiente para decisões de política (Bash e PowerShell).
-// Objetivo: analisar o que será EXECUTADO, sem confundir com texto entre aspas, comentários ou heredocs.
-// Não é um interpretador: variáveis, globs e scripts em arquivo não são expandidos.
+// Shell tokenizer good enough for policy decisions (Bash and PowerShell).
+// Goal: analyze what will be EXECUTED, without mistaking quoted text, comments or heredocs for it.
+// It is not an interpreter: variables, globs and script files are not expanded.
 //
 // parseShell(cmd) -> [{ argv: string[], redirects: [{ op: '>' | '<', target }], stdin: string, scope: { parent } }]
-// Subcomandos em $(...), crases e subshells entram na mesma lista; `scope` identifica o subshell, que tem o próprio diretório atual.
+// Subcommands in $(...), backticks and subshells go into the same list; `scope` identifies the subshell, which has its own current directory.
 
 const isSpace = (c) => c === ' ' || c === '\t' || c === '\r';
 
-/** Lê até o parêntese que fecha o já aberto em `start`, respeitando aspas. Devolve [conteúdo, próximo índice]. */
+/** Reads up to the parenthesis that closes the one opened at `start`, respecting quotes. Returns [content, next index]. */
 function readParens(text, start) {
   let depth = 1;
   let quote = '';
@@ -40,7 +40,7 @@ export function parseShell(source, dialect = 'bash', parent = null) {
 
   let scope = top;
   let command = newCommand();
-  let token = null; // null = nenhum token aberto; '' = token vazio explícito ("")
+  let token = null; // null = no open token; '' = explicit empty token ("")
   let redirect = null;
   let i = 0;
 
@@ -113,7 +113,7 @@ export function parseShell(source, dialect = 'bash', parent = null) {
       continue;
     }
 
-    // Here-string do PowerShell: @' ... '@ e @" ... "@
+    // PowerShell here-string: @' ... '@ and @" ... "@
     if (ps && c === '@' && (next === "'" || next === '"') && /^\r?\n/.test(text.slice(i + 2, i + 4))) {
       const [body, after] = readUntil(text, i + 2, '\n' + next + '@');
       append(body.replace(/^\r?\n/, ''));
@@ -202,7 +202,7 @@ export function parseShell(source, dialect = 'bash', parent = null) {
         });
         i += heredoc[0].length;
       } else if (text.startsWith('<<<', i)) {
-        i += 3; // here-string: o próximo token é texto, tratado como argumento comum
+        i += 3; // here-string: the next token is text, treated as a plain argument
       } else {
         redirect = '<';
         i++;
@@ -213,7 +213,7 @@ export function parseShell(source, dialect = 'bash', parent = null) {
 
     if (c === ';' || c === '&' || c === '|' || c === '(' || c === ')' || (ps && (c === '{' || c === '}'))) {
       endCommand();
-      // No PowerShell, parênteses só agrupam. No Bash, o ")" sem par é de um padrão de case.
+      // In PowerShell, parentheses only group. In Bash, an unmatched ")" belongs to a case pattern.
       if (!ps && c === '(') scope = { parent: scope };
       else if (!ps && c === ')' && scope !== top) scope = scope.parent;
       command.scope = scope;

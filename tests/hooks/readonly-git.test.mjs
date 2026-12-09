@@ -1,4 +1,4 @@
-// readonly-git: allowlist do shell do subagente pr-reviewer.
+// readonly-git: shell allowlist of the pr-reviewer subagent.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -7,7 +7,7 @@ import { REPO_ROOT, git, gitProject, runHook, writeFiles } from '../helpers.mjs'
 
 const status = (command, tool_name = 'Bash') => runHook('readonly-git.mjs', { tool_name, tool_input: { command } }).status;
 
-test('permite consultas do Git', async (t) => {
+test('allows Git queries', async (t) => {
   const allowed = [
     'git status',
     'git status --short --untracked-files=all',
@@ -22,7 +22,7 @@ test('permite consultas do Git', async (t) => {
   for (const command of allowed) await t.test(command, () => assert.equal(status(command), 0));
 });
 
-test('bloqueia o resto', async (t) => {
+test('blocks the rest', async (t) => {
   const blocked = [
     '',
     'git commit -m "x"',
@@ -47,12 +47,12 @@ test('bloqueia o resto', async (t) => {
   for (const command of blocked) await t.test(command || '(vazio)', () => assert.equal(status(command), 2));
 });
 
-test('bloqueia outra ferramenta de shell e stdin inválido', () => {
+test('blocks another shell tool and invalid stdin', () => {
   assert.equal(status('Get-ChildItem', 'PowerShell'), 2);
   assert.equal(runHook('readonly-git.mjs', '{quebrado').status, 2);
 });
 
-test('o comando que o pr-reviewer usa enxerga trabalho commitado, não commitado e novo', (t) => {
+test('the command pr-reviewer uses sees committed, uncommitted and new work', (t) => {
   const agent = readFileSync(join(REPO_ROOT, '.claude/agents/pr-reviewer.md'), 'utf8');
   assert.match(agent, /git diff --merge-base main/);
   assert.match(agent, /git status --short --untracked-files=all/);

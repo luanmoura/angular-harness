@@ -1,4 +1,4 @@
-// stop-verify + session-baseline: o turno só termina com a verificação verde, sem loop infinito e sem rodar à toa.
+// stop-verify + session-baseline: the turn only ends with verification green, with no infinite loop and no needless runs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -6,7 +6,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { gitProject, git, runHook, tempProject, writeFiles } from '../helpers.mjs';
 
-// verify.mjs registra cada execução em runs.log e se comporta conforme mode.txt.
+// verify.mjs logs each run to runs.log and behaves according to mode.txt.
 const VERIFY = `
 import { appendFileSync, readFileSync } from 'node:fs';
 appendFileSync('runs.log', 'x');
@@ -36,20 +36,20 @@ function session(dir, env = {}) {
   };
 }
 
-test('sem package.json não faz nada', (t) => {
+test('without package.json it does nothing', (t) => {
   assert.equal(session(tempProject(t, { 'src/a.ts': '' })).stop().status, 0);
 });
 
-test('turno sem mudança de código não roda a verificação', (t) => {
+test('a turn with no code change does not run verification', (t) => {
   const dir = tempProject(t, files('fail'));
   const s = session(dir);
   assert.equal(s.start().status, 0);
-  writeFiles(dir, { 'docs/nota.md': 'só documentação' });
+  writeFiles(dir, { 'docs/note.md': 'docs only' });
   assert.equal(s.stop().status, 0);
   assert.equal(s.runs(), 0);
 });
 
-test('código alterado e verificação vermelha bloqueia com o erro', (t) => {
+test('changed code and red verification block with the error', (t) => {
   const dir = tempProject(t, files('fail'));
   const s = session(dir);
   s.start();
@@ -59,7 +59,7 @@ test('código alterado e verificação vermelha bloqueia com o erro', (t) => {
   assert.match(run.stderr, /expected 1 to be 2/);
 });
 
-test('mudar um script usado pela verificação também a dispara', async (t) => {
+test('changing a script used by verification also triggers it', async (t) => {
   for (const file of ['scripts/typecheck.mjs', '.claude/hooks/lib/spec-analysis.mjs', 'eslint-suppressions.json']) {
     await t.test(file, () => {
       const dir = tempProject(t, files('fail'));
@@ -71,7 +71,7 @@ test('mudar um script usado pela verificação também a dispara', async (t) => 
   }
 });
 
-test('commitar o código quebrado não escapa da verificação', (t) => {
+test('committing the broken code does not escape verification', (t) => {
   const dir = gitProject(t, files('fail'));
   const s = session(dir);
   s.start();
@@ -80,7 +80,7 @@ test('commitar o código quebrado não escapa da verificação', (t) => {
   assert.equal(s.stop().status, 2);
 });
 
-test('sem baseline (SessionStart não rodou) verifica por segurança', (t) => {
+test('without a baseline (SessionStart did not run) it verifies to be safe', (t) => {
   const s = session(tempProject(t, files('fail')));
   assert.equal(s.stop().status, 2);
 });
@@ -95,7 +95,7 @@ test('resume e compact preservam a baseline original', (t) => {
   assert.equal(s.stop().status, 2);
 });
 
-test('verde é memorizado: o mesmo código não é verificado duas vezes', (t) => {
+test('green is remembered: the same code is not verified twice', (t) => {
   const dir = tempProject(t, files('pass'));
   const s = session(dir);
   s.start();
@@ -105,28 +105,28 @@ test('verde é memorizado: o mesmo código não é verificado duas vezes', (t) =
   assert.equal(s.runs(), 1);
 });
 
-test('mesmo erro repetido libera o turno, apesar de horários e durações variarem na saída', (t) => {
+test('the same error repeated lets the turn through, even though times and durations vary in the output', (t) => {
   const s = session(tempProject(t, files('fail')));
   assert.equal(s.stop().status, 2);
   const second = s.stop(true);
   assert.equal(second.status, 0);
-  assert.match(JSON.parse(second.stdout).systemMessage, /VERMELHA/);
+  assert.match(JSON.parse(second.stdout).systemMessage, /RED/);
 });
 
-test('erros sempre diferentes também têm teto', (t) => {
+test('always-different errors also have a cap', (t) => {
   const s = session(tempProject(t, files('vary')));
   const statuses = [s.stop().status, s.stop(true).status, s.stop(true).status, s.stop(true).status, s.stop(true).status];
   assert.deepEqual(statuses, [2, 2, 2, 2, 0]);
 });
 
-test('verificação travada conta como falha, não como sucesso', (t) => {
+test('hung verification counts as a failure, not a success', (t) => {
   const s = session(tempProject(t, files('hang')), { HARNESS_VERIFY_TIMEOUT_MS: '1500' });
   const run = s.stop();
   assert.equal(run.status, 2);
-  assert.match(run.stderr, /tempo limite/);
+  assert.match(run.stderr, /time limit/);
 });
 
-test('dependências não instaladas é aviso de infraestrutura, não bloqueio', (t) => {
+test('missing dependencies are an infrastructure warning, not a block', (t) => {
   const s = session(tempProject(t, { ...files('fail'), 'package.json': { scripts: { 'verify:fast': 'x' }, devDependencies: { x: '1' } } }));
   const run = s.stop();
   assert.equal(run.status, 1);

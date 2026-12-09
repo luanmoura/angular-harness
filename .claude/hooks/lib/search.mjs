@@ -1,4 +1,4 @@
-// Busca recursiva (grep -r, rg -uu) que imprimiria o conteúdo de um segredo sem citar o nome dele.
+// Recursive search (grep -r, rg -uu) that would print the contents of a secret without naming it.
 
 import { readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -8,10 +8,10 @@ const GREPS = new Set(['grep', 'egrep', 'fgrep', 'zgrep']);
 const SKIP = new Set(['.git', 'node_modules', 'dist', '.angular', 'coverage']);
 const MAX_DEPTH = 4;
 const MAX_ENTRIES = 20_000;
-/** Opções curtas que consomem o argumento seguinte. */
+/** Short options that consume the next argument. */
 const VALUED = { grep: 'efmABCdD', rg: 'efmABCgtTjMEr' };
 
-/** Opções curtas e longas usadas, com os operandos (padrão e caminhos). */
+/** Short and long options used, with the operands (pattern and paths). */
 function parse(args, valued) {
   const short = [];
   const long = [];
@@ -35,7 +35,7 @@ function parse(args, valued) {
   return { short, long, operands };
 }
 
-/** Caminho do primeiro segredo que a busca leria, ou null. Olha só os primeiros níveis: é um aviso, não uma fronteira. */
+/** Path of the first secret the search would read, or null. Looks only at the first levels: a warning, not a boundary. */
 export function searchedSecret(name, args, ctx) {
   const grep = GREPS.has(name);
   if (!grep && name !== 'rg') return null;
@@ -44,7 +44,7 @@ export function searchedSecret(name, args, ctx) {
     ? short.some((c) => c === 'r' || c === 'R') || long.some((o) => /^--(?:dereference-)?recursive$/.test(o))
     : short.filter((c) => c === 'u').length + long.filter((o) => o === '--unrestricted').length > 1 ||
       (long.includes('--no-ignore') && (long.includes('--hidden') || short.includes('.')));
-  // -l, -L, -c e -q não imprimem o conteúdo.
+  // -l, -L, -c and -q do not print the contents.
   if (!recursive || short.some((c) => 'lLcq'.includes(c))) return null;
 
   const globs = (option) => long.filter((o) => o.startsWith(option + '=')).map((o) => o.slice(option.length + 1));

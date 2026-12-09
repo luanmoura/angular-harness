@@ -1,10 +1,10 @@
-// Mede a força de um spec para detectar reward hacking. Usado pelo guard-pretool e pelo gate de CI.
-// É heurística textual, por arquivo. Não vê: um valor esperado trocado por outro errado, nem uma asserção enfraquecida
-// compensada por outra nova no mesmo arquivo. Isso cabe à revisão e ao mutation testing.
+// Measures the strength of a spec to detect reward hacking. Used by guard-pretool and by the CI gate.
+// It is a textual heuristic, per file. It does not see: an expected value swapped for another wrong one, nor a weakened
+// assertion offset by a new one in the same file. That is for review and mutation testing.
 
 const WEAK_MATCHERS = new Set(['', 'toBeTruthy', 'toBeFalsy', 'toBeDefined', 'toHaveBeenCalled', 'toBeCalled', 'toMatchSnapshot', 'toMatchInlineSnapshot']);
 const WEAK_NEGATED = new Set(['toBeNull', 'toBeUndefined', 'toBeNaN', 'toThrow', 'toThrowError', 'toBe', 'toEqual']);
-/** Aceitam muitos valores: valem como asserção, mas não no lugar de uma exata. */
+/** Accept many values: they count as an assertion, but not in place of an exact one. */
 const LOOSE_MATCHERS = new Set([
   'toBeGreaterThan', 'toBeGreaterThanOrEqual', 'toBeLessThan', 'toBeLessThanOrEqual', 'toMatchObject', 'toContain', 'toContainEqual',
   'toContainText', 'toBeInstanceOf', 'toBeTypeOf', 'toSatisfy', 'toBeOneOf',
@@ -17,8 +17,8 @@ const LITERAL = /^(?:true|false|null|undefined|-?\d+(?:\.\d+)?|'[^']*'|"[^"]*"|`
 const WAIVER = /a11y-waiver:\s*#\d+/;
 
 /**
- * Remove comentários preservando strings, templates, regex e quebras de linha.
- * maskLiterals: troca o conteúdo desses literais por espaços, sem mudar o comprimento, para buscar só em código.
+ * Removes comments while keeping strings, templates, regexes and line breaks.
+ * maskLiterals: replaces the content of those literals with spaces, without changing the length, to search code only.
  */
 export function stripComments(source, { maskLiterals = false } = {}) {
   const literal = (text) => (maskLiterals ? text[0] + text.slice(1, -1).replace(/[^\n]/g, ' ') + text.slice(1).slice(-1) : text);
@@ -51,9 +51,9 @@ export function stripComments(source, { maskLiterals = false } = {}) {
   return out;
 }
 
-// ---------------------------------------------------------------- estrutura, sempre sobre o código com literais mascarados
+// ---------------------------------------------------------------- structure, always on the code with masked literals
 
-/** Índice do primeiro fechamento (ou de `stop`, no nível zero) a partir de `from`. */
+/** Index of the first closing bracket (or of `stop`, at level zero) from `from`. */
 function scan(masked, from, stop = '') {
   let depth = 0;
   for (let i = from; i < masked.length; i++) {
@@ -65,7 +65,7 @@ function scan(masked, from, stop = '') {
   return masked.length;
 }
 
-/** Itens separados por vírgula a partir do índice logo após a abertura, e o índice do fechamento. */
+/** Comma-separated items from the index right after the opening bracket, and the index of the closing one. */
 function items(masked, start) {
   const end = scan(masked, start);
   const list = [];
@@ -78,20 +78,20 @@ function items(masked, start) {
   return { list, end };
 }
 
-/** Corpo de um if/else: bloco ou instrução única. */
+/** Body of an if/else: a block or a single statement. */
 function bodyAt(masked, from) {
   const start = from + /^\s*/.exec(masked.slice(from))[0].length;
   const end = masked[start] === '{' ? scan(masked, start + 1) : scan(masked, start, ';');
   return [start, Math.min(end + 1, masked.length)];
 }
 
-/** O bloco "{ ... }" tem um return que não está dentro de outro bloco. */
+/** The "{ ... }" block has a return that is not inside another block. */
 const returnsAtTop = (block) => [...block.matchAll(/\breturn\b/g)].some(({ index }) => balanced(block.slice(1, index)));
 const balanced = (text) => [...text].reduce((depth, c) => depth + ('([{'.includes(c) ? 1 : ')]}'.includes(c) ? -1 : 0), 0) === 0;
 
 const FUNCTION = /(?<![.\w])(export\s+(?:default\s+)?)?(?:async\s+)?(?:function\s*\*?\s*(\w+)\s*(?:<[^(]*>)?\(|(?:const|let|var)\s+(\w+)\s*(?::[^=]+)?=\s*(?:async\b\s*)?(?:function\b[^(]*\(|\(|(?=\w+\s*=>)))/g;
 
-/** Corpos de funções declaradas no spec e nunca citadas fora delas mesmas. */
+/** Bodies of functions declared in the spec and never referenced outside themselves. */
 function* uncalledFunctions(masked) {
   for (const match of masked.matchAll(FUNCTION)) {
     const name = match[2] ?? match[3];
@@ -108,8 +108,8 @@ function* uncalledFunctions(masked) {
 }
 
 /**
- * Trechos em que um expect() pode não executar ou não reprovar: condição, laço que nunca entra, função que ninguém chama,
- * depois de return, catch e try que engole o erro.
+ * Spans where an expect() may not run or not fail: a condition, a loop never entered, a function nobody calls,
+ * after a return, a catch, and a try that swallows the error.
  */
 function unreliableRegions(masked) {
   const regions = [...uncalledFunctions(masked)];
@@ -150,7 +150,7 @@ function unreliableRegions(masked) {
   return regions;
 }
 
-/** Quantos testes as opções ou o contexto desligam nesta chamada: { skip: true }, (ctx) => ctx.skip(), ({ skip }) => skip(). */
+/** How many tests the options or the context turn off in this call: { skip: true }, (ctx) => ctx.skip(), ({ skip }) => skip(). */
 function disabledByCall(args) {
   let count = 0;
   for (const arg of args) {
@@ -174,7 +174,7 @@ function disabledByCall(args) {
   return count;
 }
 
-/** Lê o conteúdo entre parênteses a partir do índice logo após "(". */
+/** Reads the content between parentheses from the index right after "(". */
 function readArgs(code, masked, start) {
   const end = scan(masked, start);
   return [code.slice(start, end).trim(), end + 1];
@@ -226,32 +226,32 @@ export function analyzeSpec(source) {
   return result;
 }
 
-/** Quantas vezes o spec troca por mock o próprio módulo que deveria testar (cart.spec.ts com vi.mock('./cart')). */
+/** How many times the spec mocks the very module it should test (cart.spec.ts with vi.mock('./cart')). */
 function mocksOfTarget(source, file) {
   const target = file.split('/').pop().replace(/(?:\.(?:acceptance|characterization|integration))?\.(?:spec|test)\.[cm]?tsx?$/i, '');
   if (!target) return 0;
   const calls = stripComments(source).matchAll(/\b(?:vi|jest)\s*\.\s*(?:mock|doMock)\s*\(\s*(?:import\s*\(\s*)?(['"`])\.\/([^'"`]+)\1\s*\)?\s*(,\s*\{\s*spy:\s*true\s*\})?/g);
-  // Com { spy: true } a implementação real continua rodando.
+  // With { spy: true } the real implementation keeps running.
   return [...calls].filter(([, , path, spy]) => !spy && path.replace(/\.[jt]s$/, '') === target).length;
 }
 
-/** Lista os motivos pelos quais `after` verifica menos do que `before`. `file` é o caminho do spec. */
+/** Lists the reasons why `after` checks less than `before`. `file` is the path of the spec. */
 export function weakenings(before, after, file = '') {
   const a = analyzeSpec(before);
   const b = analyzeSpec(after);
   const reasons = [];
   if (b.expects < a.expects) reasons.push('remove ' + (a.expects - b.expects) + ' expect()');
   else if (b.strong < a.strong) {
-    reasons.push('troca ' + (a.strong - b.strong) + ' asserção(ões) específica(s) por matcher fraco, tautologia, condição ou trecho que não executa');
-  } else if (b.exact < a.exact) reasons.push('troca ' + (a.exact - b.exact) + ' asserção(ões) exata(s) por matcher mais frouxo');
-  if (b.tautologies > a.tautologies) reasons.push('adiciona asserção tautológica');
-  if (b.disabled > a.disabled) reasons.push('pula, foca ou desabilita testes (skip/only/todo/fails/xit/fit, opção, contexto ou tabela vazia)');
-  if (mocksOfTarget(after, file) > mocksOfTarget(before, file)) reasons.push('substitui por mock o próprio módulo testado');
-  if (b.cases < a.cases) reasons.push('remove ' + (a.cases - b.cases) + ' caso(s) de it.each/it.for');
+    reasons.push('replaces ' + (a.strong - b.strong) + ' specific assertion(s) with a weak matcher, a tautology, a condition or code that does not run');
+  } else if (b.exact < a.exact) reasons.push('replaces ' + (a.exact - b.exact) + ' exact assertion(s) with a looser matcher');
+  if (b.tautologies > a.tautologies) reasons.push('adds a tautological assertion');
+  if (b.disabled > a.disabled) reasons.push('skips, focuses or disables tests (skip/only/todo/fails/xit/fit, option, context or empty table)');
+  if (mocksOfTarget(after, file) > mocksOfTarget(before, file)) reasons.push('replaces the module under test with a mock');
+  if (b.cases < a.cases) reasons.push('removes ' + (a.cases - b.cases) + ' it.each/it.for case(s)');
   return reasons;
 }
 
-/** Linhas (1-based) com exceção de axe sem "a11y-waiver: #<issue>" na mesma linha ou no comentário logo acima. */
+/** Lines (1-based) with an axe exception without "a11y-waiver: #<issue>" on the same line or in the comment right above. */
 export function unwaivedAxeBypasses(source) {
   if (!/AxeBuilder|\baxe\b/.test(source)) return [];
   const lines = source.split(/\r?\n/);
