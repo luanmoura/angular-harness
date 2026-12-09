@@ -292,7 +292,10 @@ if (APPLY) {
 if (actions.length === 0 && conflicts.length === 0) console.log('\nNada a fazer: o harness já está na versão ' + VERSION + '.');
 else if (actions.length === 0) console.log('\nNenhuma mudança automática.');
 else if (!APPLY) console.log('\nNada foi escrito. Revise e rode de novo com --apply.');
-else if (delivered) console.log('\nPróximos passos: npm install, npm run verify e npm run harness:doctor.');
+else if (delivered && existsSync(join(TARGET, 'eslint-suppressions.json'))) {
+  // Regra relaxada na versão nova deixa supressão sem uso, e o ESLint reprova sobra na baseline.
+  console.log('\nPróximos passos: npm install, npm run lint:prune (tira da baseline o que a versão nova não aponta mais), npm run verify e npm run harness:doctor.');
+} else if (delivered) console.log('\nPróximos passos: npm install, npm run verify e npm run harness:doctor.');
 else {
   console.log('\nPróximos passos:');
   console.log('1. npm install');

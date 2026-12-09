@@ -60,3 +60,4 @@
 | 2026-12-09 | Prettier do projeto sem `endOfLine` reprovava todo arquivo com CRLF, e o instalador não dizia | A nota do instalador pede `"endOfLine": "auto"` | Kit | `kit/tests/upgrade.test.mjs` |
 | 2026-12-09 | A adoção mandava gravar `noUncheckedIndexedAccess: false` depois da baseline do lint; o ESLint usa os tipos e surgiram violações fora dela | Decidir o `tsconfig.json` antes da baseline | Texto | — (ordem em `docs/adoption.md`) |
 | 2026-12-09 | O doctor dizia "ausente" para opção do tsconfig desligada de propósito, como a adoção orienta | `false` vira "desligado"; "ausente" fica para a opção que falta | Gate | `tests/scripts/harness-doctor.test.mjs` |
+| 2026-12-09 | Atualização que relaxa regra do ESLint deixava supressão sem uso na baseline, e o verify reprovava logo depois do upgrade | Com `eslint-suppressions.json`, os próximos passos do instalador incluem `npm run lint:prune` | Kit | `kit/tests/upgrade.test.mjs` |

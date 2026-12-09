@@ -100,6 +100,21 @@ test('Prettier do projeto sem endOfLine: o aviso diz que o format falha em check
   });
 });
 
+test('atualização com baseline do ESLint: os próximos passos podam o que a versão nova deixou de apontar', async (t) => {
+  const upgrade = (t, files) => {
+    const { app, kit } = installed(t, files);
+    append(kit, HOOK, '// v2\n');
+    const run = install(kit, app, '--apply');
+    assert.equal(run.status, 0, run.stdout + run.stderr);
+    return run.stdout;
+  };
+  await t.test('com baseline', (t) => {
+    const steps = upgrade(t, { 'eslint-suppressions.json': {} }).split('Próximos passos')[1] ?? '';
+    assert.match(steps, /npm install.*npm run lint:prune.*npm run verify/s);
+  });
+  await t.test('sem baseline', (t) => assert.doesNotMatch(upgrade(t, {}), /lint:prune/));
+});
+
 test('arquivo que saiu do kit é avisado, não apagado', (t) => {
   const { app, kit } = installed(t);
   rmSync(join(kit, 'scripts/ds-metrics.mjs'));
