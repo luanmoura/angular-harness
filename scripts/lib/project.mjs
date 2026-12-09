@@ -1,4 +1,4 @@
-// Utilitários compartilhados pelos scripts (zero dependências externas).
+// Utilities shared by the scripts (no external dependencies).
 import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
@@ -7,7 +7,7 @@ import { stripComments } from '../../.claude/hooks/lib/spec-analysis.mjs';
 export const SOURCE_ROOTS = ['src', 'libs', 'projects', 'apps'];
 export const IGNORED_DIRS = new Set(['node_modules', 'dist', '.angular', '.git', 'coverage', 'reports', 'design-tokens', 'gen']);
 
-/** Aceita os comentários e vírgulas finais que o Angular CLI e o VS Code gravam em tsconfig.json e angular.json. */
+/** Accepts the comments and trailing commas the Angular CLI and VS Code write to tsconfig.json and angular.json. */
 export function parseJsonc(text) {
   return JSON.parse(stripComments(text.replace(/^﻿/, '')).replace(/,(\s*[}\]])/g, '$1'));
 }
@@ -16,7 +16,7 @@ export const readJsonc = (file) => parseJsonc(readFileSync(file, 'utf8'));
 
 // ------------------------------------------------------------------------------------------ harness.config.json
 
-/** O que varia de um projeto para outro. Igual ao modelo que o kit instala em harness.config.json. */
+/** What varies from one project to another. Same as the template the kit installs as harness.config.json. */
 const DEFAULTS = {
   features: ['features'],
   tokens: {
@@ -30,10 +30,10 @@ const DEFAULTS = {
   rawColors: [],
 };
 const TOKEN_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*(?:-\*)?$/i;
-/** Um arquivo, ou uma pasta abaixo de src/app/ (ou equivalente): nunca o código inteiro. */
+/** A file, or a folder below src/app/ (or equivalent): never the whole code base. */
 const RAW_COLOR_PATH = /^[\w.-]+\/(?:[^/]+\/)*[^/]+\.(?:ts|html)$|^(?:[^/]+\/){3,}$/;
 
-/** Lê harness.config.json. Chave ou valor que o harness não entende é erro: ignorar em silêncio desligaria a regra. */
+/** Reads harness.config.json. A key or value the harness does not understand is an error: ignoring it silently would turn the rule off. */
 export function harnessConfig(root = '.') {
   const path = join(root, 'harness.config.json');
   if (!existsSync(path)) return structuredClone(DEFAULTS);
@@ -44,14 +44,14 @@ export function harnessConfig(root = '.') {
   try {
     own = readJsonc(path);
   } catch (error) {
-    fail('JSON inválido: ' + error.message);
+    fail('invalid JSON: ' + error.message);
   }
   const known = (value, reference, prefix = '') => {
-    for (const key of Object.keys(value)) if (key !== '$comment' && !(key in reference)) fail('chave desconhecida ' + prefix + key + '.');
+    for (const key of Object.keys(value)) if (key !== '$comment' && !(key in reference)) fail('unknown key ' + prefix + key + '.');
   };
   const list = (value, name, valid = () => true) => {
-    if (!Array.isArray(value)) fail(name + ' precisa ser uma lista.');
-    for (const item of value) if (typeof item !== 'string' || item === '' || !valid(item)) fail('valor inválido em ' + name + ': ' + JSON.stringify(item) + '.');
+    if (!Array.isArray(value)) fail(name + ' must be a list.');
+    for (const item of value) if (typeof item !== 'string' || item === '' || !valid(item)) fail('invalid value in ' + name + ': ' + JSON.stringify(item) + '.');
     return value;
   };
   known(own, DEFAULTS);
@@ -65,13 +65,13 @@ export function harnessConfig(root = '.') {
   };
 }
 
-/** Os nomes de token como trecho de expressão regular: ['sp-*', 'gap'] -> '(?:sp-[a-z0-9-]+|gap)'. */
+/** Token names as a regular expression fragment: ['sp-*', 'gap'] -> '(?:sp-[a-z0-9-]+|gap)'. */
 export const tokenPattern = (names) => (names.length === 0 ? '(?!)' : '(?:' + names.map((name) => name.replace('*', '[a-z0-9-]+')).join('|') + ')');
 
-/** Pastas de src/app/ que não são de features: as regras de camadas as tratam à parte ou não dizem nada sobre elas. */
+/** Folders of src/app/ that are not features: the layer rules handle them separately or say nothing about them. */
 const COMMON_FOLDERS = new Set(['core', 'shared', 'layout', 'legacy']);
 
-/** Um aviso para cada app com código fora de core/ e shared/ e nenhuma das pastas de features declaradas: ali as regras de camadas não agem. */
+/** One warning per app with code outside core/ and shared/ and none of the declared feature folders: the layer rules do not act there. */
 export function unlayeredApps(features, root = '.') {
   const folders = (dir) => (existsSync(join(root, dir)) ? readdirSync(join(root, dir), { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name) : []);
   const apps = ['src/app', ...['projects', 'apps'].flatMap((dir) => folders(dir).map((name) => dir + '/' + name + '/src/app'))];
@@ -79,13 +79,13 @@ export function unlayeredApps(features, root = '.') {
     const found = folders(app);
     const others = found.filter((name) => !COMMON_FOLDERS.has(name));
     if (others.length === 0 || features.some((name) => found.includes(name))) return [];
-    return [features.map((name) => app + '/' + name + '/').join(' e ') + ' não existe e há código em ' + others.join('/, ') + '/: as regras de camadas não valem para ele. Se são as features, declare a pasta em "features", em harness.config.json.'];
+    return [features.map((name) => app + '/' + name + '/').join(' and ') + ' does not exist and there is code in ' + others.join('/, ') + '/: the layer rules do not apply to it. If those are the features, declare the folder in "features", in harness.config.json.'];
   });
 }
 
-// ------------------------------------------------------------------------------------------ projetos TypeScript
+// ---------------------------------------------------------------------------------------- TypeScript projects
 
-/** Os tsconfig de app, biblioteca e spec do workspace, com ou sem references na raiz. */
+/** The app, library and spec tsconfig files of the workspace, with or without references at the root. */
 export function angularProjects(root = '.') {
   const found = new Set();
   const at = (file) => join(root, file);
@@ -98,9 +98,9 @@ export function angularProjects(root = '.') {
 }
 
 /**
- * Projetos que o ESLint precisa receber um a um, ou null quando o projectService os encontra sozinho.
- * Ele procura o tsconfig.json mais próximo: sem references, é o da raiz, que não tem os tipos do Vitest nem do Node.
- * A raiz vai por último, para os arquivos que nenhum dos outros inclui.
+ * Projects ESLint must receive one by one, or null when the projectService finds them on its own.
+ * It looks for the nearest tsconfig.json: without references, that is the root one, which lacks the Vitest and Node types.
+ * The root goes last, for the files none of the others include.
  */
 export function typedProjects(root = '.') {
   if (!existsSync(join(root, 'tsconfig.json')) || readJsonc(join(root, 'tsconfig.json')).references?.length) return null;
@@ -109,12 +109,12 @@ export function typedProjects(root = '.') {
 }
 
 /**
- * Versão do Claude Code do PATH ('2.1.332'), ou null se ele não responde.
- * HARNESS_CLAUDE troca o executável nos testes: um array JSON com comando e argumentos.
+ * Version of the Claude Code on the PATH ('2.1.332'), or null if it does not answer.
+ * HARNESS_CLAUDE swaps the executable in tests: a JSON array with command and arguments.
  */
 export function claudeVersion() {
   const [bin, ...prefix] = process.env.HARNESS_CLAUDE ? JSON.parse(process.env.HARNESS_CLAUDE) : ['claude'];
-  // No Windows o claude pode ser um .cmd, que só roda via shell; aqui a linha de comando é fixa.
+  // On Windows claude may be a .cmd, which only runs through a shell; the command line here is fixed.
   const viaShell = process.platform === 'win32' && !process.env.HARNESS_CLAUDE;
   const run = viaShell
     ? spawnSync('claude --version', { shell: true, encoding: 'utf8', timeout: 20_000 })
@@ -122,7 +122,7 @@ export function claudeVersion() {
   return run.status === 0 ? (/\d+\.\d+\.\d+/.exec(run.stdout)?.[0] ?? null) : null;
 }
 
-/** Percorre arquivos de forma determinística, devolvendo caminhos relativos a `root` com barras normais. */
+/** Walks files deterministically, returning paths relative to `root` with forward slashes. */
 export function* walkFiles(root, dir = '', ignored = IGNORED_DIRS) {
   const abs = join(root, dir);
   if (!existsSync(abs)) return;
@@ -134,7 +134,7 @@ export function* walkFiles(root, dir = '', ignored = IGNORED_DIRS) {
   }
 }
 
-/** O sandbox esconde este caminho dos comandos? Entre denyRead e allowRead, vale a regra mais específica que o cobre. */
+/** Does the sandbox hide this path from commands? Between denyRead and allowRead, the most specific rule covering it wins. */
 export function sandboxHides(path, { denyRead = [], allowRead = [] }, { home, root }) {
   const normal = (text) => text.replaceAll('\\', '/').replace(/(?<=.)\/+$/, '');
   const expand = (rule) => normal(rule === '.' ? root : rule.replace(/^~(?=\/|$)/, () => home));

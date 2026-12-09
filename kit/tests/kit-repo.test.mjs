@@ -38,8 +38,8 @@ test('as instruções da raiz são do kit; as do projeto ficam em config/', () =
 test('doctor no kit: sem FAIL e sem cobrar o que só existe em um app', (t) => {
   const run = doctor(t);
   assert.equal(run.status, 0, run.stdout);
-  assert.match(run.stdout, /\[PASS\] projeto .*kit/);
-  assert.match(run.stdout, /\[PASS\] orçamento .*app/i, 'mede também o contexto que o projeto recebe');
+  assert.match(run.stdout, /\[PASS\] project .*kit/);
+  assert.match(run.stdout, /\[PASS\] budget .*app/i, 'mede também o contexto que o projeto recebe');
   assert.doesNotMatch(run.stdout, /eslint|stylelint|ai-data-policy/);
 });
 

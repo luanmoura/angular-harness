@@ -1,4 +1,4 @@
-// typecheck: precisa checar cada projeto real. `tsc --noEmit` no tsconfig raiz do Angular (files: []) não checa nada.
+// typecheck: must check every real project. `tsc --noEmit` on the Angular root tsconfig (files: []) checks nothing.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { runNode, tempProject } from '../helpers.mjs';
@@ -11,28 +11,28 @@ console.log('${name} ' + args);
 process.exit(args.includes('${failOn}') ? 1 : 0);`;
 
 const run = (t, files) => runNode('scripts/typecheck.mjs', [], { cwd: tempProject(t, files) });
-const solution = '/* comentário do Angular CLI */\n{ "files": [], "references": [{ "path": "./tsconfig.app.json" }, { "path": "./tsconfig.spec.json" }], }';
+const solution = '/* Angular CLI comment */\n{ "files": [], "references": [{ "path": "./tsconfig.app.json" }, { "path": "./tsconfig.spec.json" }], }';
 
-test('checa cada referência do tsconfig raiz com ngc (tipos e templates)', (t) => {
-  const r = run(t, { 'tsconfig.json': solution, 'tsconfig.app.json': '{}', 'tsconfig.spec.json': '{}', [NGC]: tool('ngc', 'nada') });
+test('checks each root tsconfig reference with ngc (types and templates)', (t) => {
+  const r = run(t, { 'tsconfig.json': solution, 'tsconfig.app.json': '{}', 'tsconfig.spec.json': '{}', [NGC]: tool('ngc', 'nothing') });
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /ngc -p tsconfig\.app\.json --noEmit/);
   assert.match(r.stdout, /ngc -p tsconfig\.spec\.json --noEmit/);
 });
 
-test('reprova se qualquer projeto reprovar', (t) => {
+test('fails if any project fails', (t) => {
   const r = run(t, { 'tsconfig.json': solution, 'tsconfig.app.json': '{}', 'tsconfig.spec.json': '{}', [NGC]: tool('ngc', 'spec') });
   assert.equal(r.status, 1);
 });
 
-test('encontra projetos sem references, inclusive em monorepo, e o e2e com tsc', (t) => {
+test('finds projects without references, monorepos included, and e2e with tsc', (t) => {
   const r = run(t, {
     'tsconfig.json': '{}',
     'tsconfig.app.json': '{}',
     'projects/ui/tsconfig.lib.json': '{}',
     'e2e/tsconfig.json': '{}',
-    [NGC]: tool('ngc', 'nada'),
-    [TSC]: tool('tsc', 'nada'),
+    [NGC]: tool('ngc', 'nothing'),
+    [TSC]: tool('tsc', 'nothing'),
   });
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /ngc -p tsconfig\.app\.json/);
@@ -40,13 +40,13 @@ test('encontra projetos sem references, inclusive em monorepo, e o e2e com tsc',
   assert.match(r.stdout, /tsc -p e2e\/tsconfig\.json/);
 });
 
-test('nenhum projeto encontrado é erro, nunca sucesso silencioso', (t) => {
-  const r = run(t, { 'tsconfig.json': '{ "files": [] }', [NGC]: tool('ngc', 'nada') });
+test('no project found is an error, never a silent success', (t) => {
+  const r = run(t, { 'tsconfig.json': '{ "files": [] }', [NGC]: tool('ngc', 'nothing') });
   assert.equal(r.status, 1);
-  assert.match(r.stderr, /nenhum projeto/i);
+  assert.match(r.stderr, /no project found/i);
 });
 
-test('compilador ausente é erro', (t) => {
+test('a missing compiler is an error', (t) => {
   const r = run(t, { 'tsconfig.json': solution, 'tsconfig.app.json': '{}', 'tsconfig.spec.json': '{}' });
   assert.equal(r.status, 1);
   assert.match(r.stderr, /npm ci/);

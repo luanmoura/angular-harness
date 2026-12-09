@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Reprova cores cruas em .ts e .html (o Stylelint cobre .css/.scss). Ignora specs, stories, tokens e código gerado,
-// e os arquivos que o projeto declara em rawColors (cor que é dado, como a de um arquivo exportado, e não estilo da tela).
+// Rejects raw colors in .ts and .html (Stylelint covers .css/.scss). Skips specs, stories, tokens and generated code,
+// and the files the project declares in rawColors (color that is data, such as in an exported file, not screen style).
 
 import { readFileSync } from 'node:fs';
 import { extname } from 'node:path';
@@ -19,8 +19,8 @@ for (const root of SOURCE_ROOTS) {
 }
 
 if (hits.length > 0) {
-  const more = hits.length > 50 ? '\n... e mais ' + (hits.length - 50) : '';
-  console.error('Cores cruas fora de tokens (use var(--color-*)):\n' + hits.slice(0, 50).join('\n') + more);
+  const more = hits.length > 50 ? '\n... and ' + (hits.length - 50) + ' more' : '';
+  console.error('Raw colors outside tokens (use var(--color-*)):\n' + hits.slice(0, 50).join('\n') + more);
   process.exit(1);
 }
-console.log('check-raw-values OK (nenhuma cor crua em .ts/.html).');
+console.log('check-raw-values OK (no raw color in .ts/.html).');

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Métricas de adoção do Design System. Acompanhe a tendência por sprint; meta de valores crus = 0 fora de tokens.
+// Design System adoption metrics. Track the trend per sprint; target for raw values outside tokens = 0.
 
 import { readFileSync } from 'node:fs';
 import { extname } from 'node:path';
@@ -38,6 +38,6 @@ for (const root of SOURCE_ROOTS) {
 
 const percent = (part, whole) => part + '/' + whole + ' (' + (whole ? ((part / whole) * 100).toFixed(1) + '%' : 'n/a') + ')';
 console.log('Design System Metrics');
-console.log('- Valores crus (meta 0): ' + total.raw);
-console.log('- Cobertura de tokens CSS: ' + percent(total.tokens, total.declarations));
-console.log('- Adoção do botão do DS: ' + percent(total.dsButtons, total.buttons));
+console.log('- Raw values (target 0): ' + total.raw);
+console.log('- CSS token coverage: ' + percent(total.tokens, total.declarations));
+console.log('- DS button adoption: ' + percent(total.dsButtons, total.buttons));
