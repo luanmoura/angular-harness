@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { cpSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { evaluate } from '../../.claude/hooks/lib/policy.mjs';
-import { HOOKS_DIR, REPO_ROOT, runHook, tempProject } from '../helpers.mjs';
+import { HOOKS_DIR, REPO_ROOT, linkedTmpdir, runHook, tempProject } from '../helpers.mjs';
 
 const decide = (command, tool_name = 'Bash') =>
   evaluate({ tool_name, tool_input: { command } }, { root: REPO_ROOT })?.decision ?? 'pass';
@@ -16,6 +16,14 @@ const table = (title, expected, commands, tool = 'Bash') =>
       await t.test(command, () => assert.equal(decide(command, tool), expected));
     }
   });
+
+test('shell writes to the temp dir pass under its linked or real name', async (t) => {
+  const { real, link } = linkedTmpdir(t);
+  for (const base of [link, real]) {
+    const file = join(base, 'out.txt').replaceAll('\\', '/');
+    await t.test(file, () => assert.equal(decide('echo x > ' + file), 'pass'));
+  }
+});
 
 table('nega pular hooks do Git, em qualquer grafia', 'deny', [
   'git commit -m "x" --no-verify',

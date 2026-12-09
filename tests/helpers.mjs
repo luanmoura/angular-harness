@@ -1,6 +1,6 @@
 // Utilitários compartilhados pelas suítes (zero dependências externas).
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -34,6 +34,26 @@ export function tempProject(t, files = {}) {
   t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 3 }));
   writeFiles(dir, files);
   return dir;
+}
+
+const TMP_VARS = ['TMPDIR', 'TMP', 'TEMP'];
+
+/**
+ * Points the OS temp dir at a link to a real folder for the duration of the test.
+ * Stands in for an 8.3 short name on Windows (C:\Users\RUNNER~1) and for /var -> /private/var on macOS.
+ */
+export function linkedTmpdir(t) {
+  const real = mkdtempSync(join(tmpdir(), 'harness-test-'));
+  const link = real + '-link';
+  symlinkSync(real, link, 'junction');
+  const saved = TMP_VARS.map((name) => [name, process.env[name]]);
+  for (const name of TMP_VARS) process.env[name] = link;
+  t.after(() => {
+    for (const [name, value] of saved) value === undefined ? delete process.env[name] : (process.env[name] = value);
+    rmSync(link, { recursive: true, force: true, maxRetries: 3 });
+    rmSync(real, { recursive: true, force: true, maxRetries: 3 });
+  });
+  return { real, link };
 }
 
 const GIT_FLAGS = [

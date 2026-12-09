@@ -108,6 +108,13 @@ function fromMsys(path) {
 const HOME = /^(?:~|\$HOME|\$\{HOME\}|\$env:(?:USERPROFILE|HOME)|%USERPROFILE%)(?=[\\/]|$)/i;
 const TEMP = /^(?:\$(?:env:)?(?:TMPDIR|TEMP|TMP)|\$\{(?:TMPDIR|TEMP|TMP)\}|%TE?MP%)(?=[\\/]|$)/i;
 
+/**
+ * A base folder under its literal and its real name. Windows may report an 8.3 short name
+ * (C:\Users\RUNNER~1) and macOS reaches /private/var through /var. Only the base is resolved:
+ * a link below it still has to pass the caller's check on the real path.
+ */
+export const baseNames = (dir) => [...new Set([dir, realPath(resolve(dir))])];
+
 export function isInside(abs, dir) {
   const rel = relative(dir, abs);
   return rel === '' || (!isAbsolute(rel) && rel !== '..' && !/^\.\.[\\/]/.test(rel));

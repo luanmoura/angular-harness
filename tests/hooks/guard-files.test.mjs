@@ -5,7 +5,7 @@ import { mkdirSync, symlinkSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { evaluate } from '../../.claude/hooks/lib/policy.mjs';
-import { REPO_ROOT, tempProject } from '../helpers.mjs';
+import { REPO_ROOT, linkedTmpdir, tempProject } from '../helpers.mjs';
 
 const decision = (tool_name, tool_input, root) => evaluate({ tool_name, tool_input }, { root })?.decision ?? 'pass';
 const edit = (file_path, old_string = 'a', new_string = 'b', root = REPO_ROOT, extra = {}) =>
@@ -115,6 +115,20 @@ test('segue symlink até o destino protegido', (t) => {
   mkdirSync(join(root, 'src/app'));
   symlinkSync(join(root, 'src/gen'), join(root, 'src/app/alias'), 'junction');
   assert.equal(edit('src/app/alias/api.ts', 'a', 'b', root), 'deny');
+});
+
+test('allows Claude Code work dirs when the temp dir is reached through a link', async (t) => {
+  const { real, link } = linkedTmpdir(t);
+  for (const base of [link, real]) {
+    await t.test(base, () => assert.equal(edit(join(base, 'claude', 's', '1', 'scratchpad', 'x.mjs'), 'a', 'b', FAR_ROOT), 'pass'));
+  }
+});
+
+test('a temp claude folder that links elsewhere does not open its target', (t) => {
+  const { real } = linkedTmpdir(t);
+  const target = tempProject(t);
+  symlinkSync(target, join(real, 'claude'), 'junction');
+  assert.equal(edit(join(real, 'claude', 'x.ts'), 'a', 'b', FAR_ROOT), 'deny');
 });
 
 test('cobre NotebookEdit', () => {
