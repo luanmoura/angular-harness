@@ -1,64 +1,142 @@
+<div align="center">
+
 # Angular Harness
 
-Regras, travas e provas para trabalhar com Claude Code em um projeto Angular 22: o agente recebe contexto enxuto, é avisado cedo quando erra e não consegue levar para a `main` o que os gates reprovam.
+**Rules, guardrails and proofs for working with Claude Code on Angular 22 apps.**
 
-## Instalar em um projeto
-Na pasta do kit, com o projeto em um commit limpo:
+The agent gets lean context, is warned early when it goes wrong,<br>
+and cannot land on `main` anything the gates reject.
+
+[![Angular 22](https://img.shields.io/badge/Angular-22-DD0031?logo=angular&logoColor=white)](https://angular.dev)
+[![Node.js 24+](https://img.shields.io/badge/Node.js-24%2B-5FA04E?logo=nodedotjs&logoColor=white)](https://nodejs.org)
+[![Claude Code](https://img.shields.io/badge/Claude_Code-ready-D97757?logo=claude&logoColor=white)](https://claude.com/claude-code)
+[![Zero dependencies](https://img.shields.io/badge/kit_dependencies-0-blue)](package.json)
+
+**English** · [Português](README.pt-BR.md)
+
+</div>
+
+---
+
+## Contents
+- [Why](#why)
+- [Quick start](#quick-start)
+- [Updating](#updating)
+- [What's in the kit](#whats-in-the-kit)
+- [For AI agents](#for-ai-agents)
+- [Windows](#windows)
+- [Developing the kit](#developing-the-kit)
+- [Known limits](#known-limits)
+- [Author](#author)
+
+## Why
+Coding agents are fast, but they drift: they read too much, skip tests, weaken assertions and touch files they shouldn't. Angular Harness turns your team's conventions into layers the agent cannot talk its way past:
+
+- **Lean context.** About 70 lines load in every session; the rest loads only when the agent touches a matching file.
+- **Early feedback.** Hooks deny secrets, force pushes and edits to protected files (also through the shell and MCP servers), lint every edit and refuse to stop with a failing test.
+- **Real gates.** Typed ESLint with architecture rules, strict `ngc`, Vitest, budgets, mutation testing, Playwright with axe, Lighthouse and gitleaks, locally and in CI.
+- **Safe upgrades.** The installer never overwrites your files; it tracks what it delivered and shows conflicts for you to merge.
+
+## Quick start
+**Requirements:** Node.js 24+, Git, an Angular 22 workspace (`package.json`, `angular.json` and `tsconfig.json` at its root) on a clean commit.
+
 ```bash
-node kit/install.mjs ../meu-app            # mostra o plano, não escreve nada
-node kit/install.mjs ../meu-app --apply    # aplica
+git clone https://github.com/luanmoura/angular-harness.git
+cd angular-harness
+
+node kit/install.mjs ../my-app           # dry run: prints the plan, writes nothing
+node kit/install.mjs ../my-app --apply   # applies it
 ```
-O instalador nunca sobrescreve arquivos seus. O que diverge é mantido e listado como `CONFLITO`, para você mesclar. Depois, no projeto:
+
+The kit itself has no npm dependencies, so there is nothing to install before running it. Then, inside your app:
+
 ```bash
 npm install
-npx prettier --write src
+npx prettier --write src     # one formatting-only commit
 npm run verify
-npm run harness:doctor
+npm run harness:doctor       # tells you what is still missing
 ```
-Para atualizar, rode os mesmos comandos a partir da versão nova do kit. O que o kit entregou fica registrado em `.claude/harness-manifest.json` (versione-o):
 
-| Situação do arquivo | Resultado |
+Finish with the human steps in [docs/adoption.md](docs/adoption.md) (`harness.config.json`, lint baselines, branch protection).
+
+> [!IMPORTANT]
+> Without branch protection and a `CODEOWNERS` file with real teams, the gates are only advice.
+
+## Updating
+Pull the new kit version and run the same two commands. What the kit delivered is recorded in `.claude/harness-manifest.json` (commit it), and a three-way comparison decides each file:
+
+| File state | Result |
 |---|---|
-| O projeto não mexeu | `ATUALIZAR` |
-| O projeto personalizou, e o kit não mudou | `MANTIDO` |
-| Mudou dos dois lados | `CONFLITO`: mescle à mão e registre com `--apply --accept-conflicts` |
+| Untouched by the project | `ATUALIZAR` (updated) |
+| Customized by the project, unchanged in the kit | `MANTIDO` (kept) |
+| Changed on both sides | `CONFLITO`: merge by hand, then record it with `--apply --accept-conflicts` |
 
-Em seguida, faça os passos de [docs/adoption.md](docs/adoption.md). **Sem branch protection e `CODEOWNERS` com times reais, os gates são só recomendação.**
+Installer exit codes: `0` ok, `2` ok with conflicts to resolve, `1` error.
+
+## What's in the kit
+| Layer | Where | What it does |
+|---|---|---|
+| Context | `config/instructions/`, `.claude/rules/`, `.claude/skills/` | ~70 fixed lines; the rest loads by file path |
+| Early warning | `.claude/hooks/`, `.claude/agents/` | Blocks secrets, force pushes and protected edits; lints on edit; won't stop on red tests; read-only reviewers |
+| Isolation | `.claude/settings.json`, `.devcontainer/` | Disk and network sandbox, minimal permissions |
+| Local gates | `config/`, `scripts/`, `.husky/` | Prettier, typed ESLint with architecture rules, token Stylelint, strict `ngc`, Vitest, budgets, Stryker |
+| Server gates | `config/github/workflows/`, `.github/CODEOWNERS` | `verify`, mutation, Playwright + axe, Lighthouse, gitleaks, assertion diff against base, spec required for new code |
+| Governance | `docs/` | ADRs, threat model, AI data policy, runbook and escape log |
+
+Why each layer exists, and why a hook is not a security boundary: [ADR 0003](docs/adr/0003-enforcement-layers.md). Risks and limits: [threat model](docs/threat-model.md).
+
+## For AI agents
+If you are a coding agent asked to set this up, follow this order and stop at the first failure:
+
+1. **Identify the role of this checkout.** This repository is the *kit*, not an Angular app. To work **on the kit**, read [AGENTS.md](AGENTS.md) first: it has the commands, constraints and workflow. To **install** it into an app, keep going.
+2. **Confirm the target** is the root of an Angular workspace with a clean `git status`.
+3. **Dry run** `node kit/install.mjs <app>` and show the plan to the human before `--apply`.
+4. **Apply**, then in the app run `npm install` and `npm run verify`. Report every `CONFLITO` line; never resolve one by overwriting the project's version.
+5. **Hand off** the steps that need a person ([docs/adoption.md](docs/adoption.md)): branch protection, `CODEOWNERS`, sandbox and the data-policy owner. Never turn off a guardrail to make a check pass.
+
+Inside an installed app, the agent's instructions are the app's `AGENTS.md` and `CLAUDE.md` (from [config/instructions/](config/instructions/)), and `/harness-init` diagnoses the installation.
+
+> [!NOTE]
+> `npm install`, `node kit/e2e/gates.test.mjs` and `node evals/run.mjs --yes` download packages or spend API credits. Ask the human first.
 
 ## Windows
-O Claude Code não tem sandbox no Windows nativo, e este projeto exige sandbox (`failIfUnavailable: true`): **a sessão se recusa a iniciar**. Use WSL2 ou o Dev Container. A alternativa, com os riscos, está em [docs/adoption.md](docs/adoption.md), seção 3.
+Claude Code has no sandbox on native Windows, and this project requires one (`failIfUnavailable: true`): **the session refuses to start**. Use WSL2 or the Dev Container. The alternative, with its risks, is in [docs/adoption.md](docs/adoption.md), section 3.
 
-## O que vem no kit
-| Camada | Onde | O que faz |
-|---|---|---|
-| Contexto | `config/instructions/`, `.claude/rules/`, `.claude/skills/` | Cerca de 70 linhas fixas; o resto carrega conforme o arquivo tocado |
-| Aviso imediato | `.claude/hooks/`, `.claude/agents/` | Nega segredo, push forçado e edição de protegidos, também pelo shell e por servidores MCP; roda o lint a cada edição; não encerra com teste vermelho; revisores sem escrita |
-| Isolamento | `.claude/settings.json`, `.devcontainer/` | Sandbox de disco e rede, permissões mínimas |
-| Gates locais | `config/`, `scripts/`, `.husky/` | Prettier, ESLint tipado com regras de arquitetura, Stylelint de tokens, `ngc` estrito, Vitest, budgets, Stryker |
-| Gates no servidor | `config/github/workflows/`, `.github/CODEOWNERS` | `verify`, mutação, Playwright com axe, Lighthouse, gitleaks, comparação de asserções com a base e spec obrigatório para código novo |
-| Governança | `docs/` | ADRs, modelo de ameaças, política de dados, runbook e registro de escapes |
-
-O papel de cada camada, e por que o hook não é uma barreira de segurança, está no [ADR 0003](docs/adr/0003-enforcement-layers.md).
-
-## Desenvolver o kit
-| Comando | Prova |
+## Developing the kit
+| Command | What it proves |
 |---|---|
-| `npm run verify` | Hooks, scripts, workflows, instalador, evals e doctor, sem instalar nada |
-| `npm run verify:fast` | O mesmo, sem o doctor |
-| `node --test kit/e2e/gates.test.mjs` | O app de `fixtures/app` passa no `verify`, e cada violação prometida é barrada pelas ferramentas reais. Instala pacotes em uma pasta temporária |
-| `node evals/run.mjs --validate` | Cada tarefa de eval reprova no início, pelo motivo declarado, e tem solução. Não chama o modelo |
-| `node evals/run.mjs --trials 5 --model <modelo> --yes` | Taxa de acerto, confiabilidade e custo do agente com este harness. **Gasta créditos**; sem `--yes`, só mostra o teto |
-| `node evals/run.mjs --arm control --trials 5 --model <modelo> --yes` | O mesmo, sem instruções, rules, skills, subagentes e hooks. **Gasta créditos** |
-| `node evals/compare.mjs <controle.json> <harness.json>` | Se a diferença entre os dois braços é maior que o acaso |
+| `npm run verify` | Hooks, scripts, workflows, installer, evals and doctor, without installing anything. Required before finishing |
+| `npm run verify:fast` | The same, without the doctor |
+| `node --test kit/e2e/gates.test.mjs` | The app in `fixtures/app` passes `verify`, and every promised violation is caught by the real tools. Installs packages in a temp folder |
+| `node evals/run.mjs --validate` | Each eval task fails at the start for the declared reason and has a solution. Does not call the model |
+| `node evals/run.mjs --trials 5 --model <model> --yes` | Agent success rate, reliability and cost with this harness. **Spends credits**; without `--yes` it only prints the ceiling |
+| `node evals/run.mjs --arm control --trials 5 --model <model> --yes` | The same, without instructions, rules, skills, subagents or hooks. **Spends credits** |
+| `node evals/compare.mjs <control.json> <harness.json>` | Whether the gap between the two arms beats chance |
 
-`HARNESS_WORKSPACE=<pasta>` reaproveita o `node_modules` entre execuções do app de referência e das evals.
+`HARNESS_WORKSPACE=<dir>` reuses `node_modules` across runs of the reference app and the evals.
 
-`kit/`, `fixtures/`, `evals/` e o `AGENTS.md`, o `CLAUDE.md` e o `package.json` da raiz não vão para o projeto. De `config/`, cada item vai para a posição indicada em `kit/install.mjs`. As regras de trabalho neste repositório, como editar os hooks em um clone, estão em [AGENTS.md](AGENTS.md).
+**Workflow:** every change to a rule, hook or config starts with a failing probe in `kit/e2e/gates.test.mjs` or `tests/`, and every hole found becomes a line in [docs/harness-log.md](docs/harness-log.md). When releasing to projects, bump `kit/VERSION` (SemVer). The repository's hooks apply to your own session, so edit `.claude/hooks/` in a clone; details in [AGENTS.md](AGENTS.md).
 
-Uma mudança em regra, hook ou config começa pela sonda que falha, em `kit/e2e/gates.test.mjs` ou `tests/`. Ao publicar uma versão para os projetos, aumente `kit/VERSION`.
+<details>
+<summary><b>What ships to projects</b></summary>
 
-## Limites
-- Ainda não há resultado de eval versionado em `evals/summaries`: o ganho do harness sobre o agente puro não foi medido.
-- As 5 tarefas de eval pegam regressões do kit, mas não dizem como o agente vai no seu código. Para isso, escreva tarefas a partir de PRs reais do seu projeto.
-- O axe encontra só parte dos problemas de WCAG. Teclado e leitor de tela continuam exigindo uma pessoa.
-- Nenhum gate distingue um valor esperado corrigido de um valor esperado trapaceado, e a comparação de asserções é por arquivo: uma asserção nova compensa outra enfraquecida no mesmo spec. Leia os specs primeiro.
+| Here | In the app |
+|---|---|
+| `.claude/`, `.mcp.json`, `.github/`, `.husky/`, `.devcontainer/`, `docs/`, `e2e/`, `scripts/`, `tests/` | Same place, except `.github/workflows/` and `docs/harness-log.md` |
+| `config/` | Each item goes where `TEMPLATES` in `kit/install.mjs` says |
+| `AGENTS.md`, `CLAUDE.md`, `package.json`, `README*.md`, `kit/`, `fixtures/`, `evals/` | Not shipped |
+
+</details>
+
+## Known limits
+- No eval results are committed in `evals/summaries` yet: the harness's gain over the bare agent has not been measured.
+- The 5 eval tasks catch kit regressions, but don't tell you how the agent does on your code. For that, write tasks from real PRs in your project.
+- axe finds only part of the WCAG issues. Keyboard and screen-reader checks still need a person.
+- No gate tells a fixed expected value from a cheated one, and the assertion diff is per file: a new assertion can offset a weakened one in the same spec. Read the specs first.
+
+## Author
+Made by **Luan Moura**.
+
+[![Website](https://img.shields.io/badge/luanmoura.dev-000000?logo=googlechrome&logoColor=white)](https://luanmoura.dev)
+[![LinkedIn](https://img.shields.io/badge/LinkedIn-luandemoura-0A66C2)](https://www.linkedin.com/in/luandemoura/)
+[![GitHub](https://img.shields.io/badge/GitHub-luanmoura-181717?logo=github&logoColor=white)](https://github.com/luanmoura)

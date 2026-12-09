@@ -14,7 +14,7 @@ Este repositório é o kit, não um app Angular. Ele instala regras, hooks, conf
 |---|---|
 | `.claude/`, `.mcp.json`, `.github/`, `.husky/`, `.devcontainer/`, `docs/`, `e2e/`, `scripts/`, `tests/` | Mesma posição, menos `.github/workflows/` e `docs/harness-log.md` |
 | `config/` | A posição de cada item está em `TEMPLATES`, em `kit/install.mjs` |
-| `AGENTS.md`, `CLAUDE.md`, `package.json`, `README.md`, `kit/`, `fixtures/`, `evals/` | Não vão |
+| `AGENTS.md`, `CLAUDE.md`, `package.json`, `README.md`, `README.pt-BR.md`, `kit/`, `fixtures/`, `evals/` | Não vão |
 
 - Escreva o que é distribuído do ponto de vista do app: `docs/` e `.claude/` não citam `kit/` como se existisse lá, e os comandos são os de `config/package.scripts.json`.
 - As suítes de `tests/` também rodam dentro dos projetos. O que depende de `kit/`, `config/` ou `fixtures/` fica em `kit/tests/`.
