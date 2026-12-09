@@ -278,8 +278,8 @@ function checkProject() {
 function checkPlaceholders() {
   const pending = [];
   if (has('.github/CODEOWNERS') && /@(?:frontend-leads|design-qa)\b/.test(read('.github/CODEOWNERS'))) pending.push('.github/CODEOWNERS still uses example teams: the protection does not hold until they are replaced.');
-  // In the kit, the policy is a template: each project defines the owner.
-  if (!KIT && has('docs/ai-data-policy.md') && read('docs/ai-data-policy.md').includes('<definir>')) pending.push('docs/ai-data-policy.md has no owner defined.');
+  // In the kit, the policy is a template: each project defines the owner. <definir> is the wording before 1.4.0.
+  if (!KIT && has('docs/ai-data-policy.md') && /<(?:to define|definir)>/.test(read('docs/ai-data-policy.md'))) pending.push('docs/ai-data-policy.md has no owner defined.');
   report('placeholders', 'No adoption placeholder left.', pending, '', 'WARN');
 }
 

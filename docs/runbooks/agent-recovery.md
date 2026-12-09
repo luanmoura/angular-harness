@@ -1,50 +1,50 @@
-# Runbook — Recuperação de Execução Autônoma do Agente
+# Runbook — Recovering from an Autonomous Agent Run
 
-> Checkpoints (`/rewind`) cobrem **apenas** edições feitas pelas ferramentas de arquivo do Claude Code; não rastreiam alterações feitas só por Bash, edições de subagentes nem symlinks. **Git continua obrigatório.**
+> Checkpoints (`/rewind`) cover **only** edits made by Claude Code's file tools; they do not track changes made only through Bash, edits by subagents or symlinks. **Git is still required.**
 
-## Antes de delegar (prevenção)
+## Before delegating (prevention)
 ```bash
-npm run agent:preflight   # valida árvore limpa, bloqueia main e cria tag pre-agent-<timestamp>
+npm run agent:preflight   # checks for a clean tree, blocks main and creates the pre-agent-<timestamp> tag
 ```
-Para trabalho paralelo, use uma worktree por tarefa independente:
+For parallel work, use one worktree per independent task:
 ```bash
 git worktree add ../wt-feature-x -b agent/feature-x
-cd ../wt-feature-x && npm ci   # a worktree nasce sem node_modules
-# ao finalizar:
+cd ../wt-feature-x && npm ci   # the worktree starts without node_modules
+# when done:
 git worktree remove ../wt-feature-x && git worktree prune
 ```
-Os hooks acompanham a sessão: com o agente em uma worktree, o guard protege os arquivos dela e o Stop verifica o código dela. Sem `npm ci`, o Stop bloqueia o encerramento e pede a instalação.
+The hooks follow the session: with the agent in a worktree, the guard protects that worktree's files and Stop checks that worktree's code. Without `npm ci`, Stop blocks the session from ending and asks for the install.
 
-## Quando algo der errado (em ordem)
-> Os comandos destrutivos abaixo são para a pessoa. O guard os nega ao agente de propósito.
+## When something goes wrong (in order)
+> The destructive commands below are for a person. The guard denies them to the agent on purpose.
 
-1. **Pare sem destruir evidência:** pressione `Ctrl+C` (`SIGINT`) na sessão local ou cancele o workflow no GitHub Actions.
-2. **Congele e meça antes de restaurar:**
+1. **Stop without destroying evidence:** press `Ctrl+C` (`SIGINT`) in the local session or cancel the workflow in GitHub Actions.
+2. **Freeze and measure before restoring:**
    ```bash
    git status --short --untracked-files=all
    git diff --stat
    git log --oneline pre-agent-<ts>..HEAD
    ```
-3. **Escolha a ferramenta pela origem do dano:**
-   - Editado pelas tools `Edit`/`Write` da sessão principal → `/rewind` (`Esc Esc`, *Restore code*).
-   - Alterado ou apagado via `Bash`, ou por subagente → **Git**.
-   - Já publicado em branch compartilhada → **nunca** `push --force`; use `git revert`.
-4. **Restaurar código via Git:**
+3. **Pick the tool by where the damage came from:**
+   - Edited by the main session's `Edit`/`Write` tools → `/rewind` (`Esc Esc`, *Restore code*).
+   - Changed or deleted through `Bash`, or by a subagent → **Git**.
+   - Already published on a shared branch → **never** `push --force`; use `git revert`.
+4. **Restore code through Git:**
    ```bash
-   # Restaurar apenas um diretório específico:
+   # Restore only one directory:
    git restore --source=pre-agent-<ts> -- src/app/features/billing
 
-   # Ou voltar a branch inteira ao ponto de retorno:
+   # Or take the whole branch back to the return point:
    git reset --hard pre-agent-<ts>
 
-   # Limpar arquivos novos untracked (SEMPRE dry-run -n antes; NUNCA -x no automático):
+   # Clean new untracked files (ALWAYS dry-run -n first; NEVER -x in automation):
    git clean -n -d
    git clean -fd
    ```
-5. **Recuperar commit perdido:**
+5. **Recover a lost commit:**
    ```bash
    git reflog
    git branch rescue <sha>
    ```
-6. **Se houve exposição de segredo:** rotacione a credencial imediatamente (ver `docs/ai-data-policy.md`).
-7. **Feche o ciclo:** registre a causa em `docs/harness-log.md`, adicione o controle (`deny`, hook em `.claude/hooks/`, limite menor ou `CODEOWNERS`) e escreva o teste que prova o controle em `tests/hooks/` ou `tests/scripts/`.
+6. **If a secret was exposed:** rotate the credential immediately (see `docs/ai-data-policy.md`).
+7. **Close the loop:** record the cause in `docs/harness-log.md`, add the control (`deny`, a hook in `.claude/hooks/`, a lower limit or `CODEOWNERS`) and write the test that proves the control in `tests/hooks/` or `tests/scripts/`.

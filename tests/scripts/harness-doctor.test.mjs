@@ -189,3 +189,11 @@ test('an invalid harness.config.json is a FAIL with the reason', (t) => {
   const run = project(t, { 'harness.config.json': { feature: ['pages'] } });
   assert.match(run.stdout, /\[FAIL\].*unknown key feature/);
 });
+
+test('placeholders: a data policy without an owner is a warning, in the current and the older wording', async (t) => {
+  const policy = (owner) => ({ 'docs/ai-data-policy.md': `Owner: \`${owner}\`\n` });
+  for (const owner of ['<to define>', '<definir>']) {
+    await t.test(owner, (t) => assert.match(project(t, policy(owner)).stdout, /\[WARN\] placeholders .*ai-data-policy\.md has no owner/));
+  }
+  await t.test('owner defined', (t) => assert.doesNotMatch(project(t, policy('@security-team')).stdout, /ai-data-policy\.md has no owner/));
+});
