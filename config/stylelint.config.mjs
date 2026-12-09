@@ -1,11 +1,11 @@
-// Só tokens semânticos em componentes: reprova cores cruas, px soltos e tokens primitivos (--color-blue-600).
-// Os nomes aceitos ficam em harness.config.json; ao criar uma família semântica nova em tokens/, inclua-a lá.
+// Only semantic tokens in components: rejects raw colors, loose px and primitive tokens (--color-blue-600).
+// The accepted names live in harness.config.json; when you create a new semantic family in tokens/, add it there.
 import { harnessConfig, tokenPattern } from './scripts/lib/project.mjs';
 
 const { tokens, tokenFiles } = harnessConfig(import.meta.dirname);
 const variable = (family) => 'var[(]--' + tokenPattern(tokens[family]) + '[)]';
 const COLOR = `/^${variable('color')}$/`;
-/** kebab-case ou BEM: card-title, card__title, card__title--big. */
+/** kebab-case or BEM: card-title, card__title, card__title--big. */
 const WORD = '[a-z][a-z0-9]*(-[a-z0-9]+)*';
 const CLASS_NAME = `^${WORD}(__[a-z0-9]+(-[a-z0-9]+)*)?(--[a-z0-9]+(-[a-z0-9]+)*)?$`;
 const KEYWORDS = ['transparent', 'currentcolor', 'inherit', 'none'];
@@ -16,7 +16,7 @@ export default {
   ignoreFiles: ['dist/**', 'coverage/**', '**/src/gen/**'],
   reportNeedlessDisables: true,
   rules: {
-    'selector-class-pattern': [CLASS_NAME, { message: 'Nomeie a classe em kebab-case ou BEM (bloco__elemento--variação).' }],
+    'selector-class-pattern': [CLASS_NAME, { message: 'Name the class in kebab-case or BEM (block__element--modifier).' }],
     'color-no-hex': true,
     'color-named': 'never',
     'function-disallowed-list': ['/^(rgb|rgba|hsl|hsla|hwb|lab|lch|oklab|oklch|color|color-mix)$/'],

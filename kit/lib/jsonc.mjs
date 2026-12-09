@@ -1,6 +1,6 @@
-// Acrescenta propriedades a um JSON com comentários sem reescrever o arquivo: comentários e formatação do projeto ficam.
+// Adds properties to a JSON-with-comments without rewriting the file: the project's comments and formatting stay.
 
-/** Mesmo comprimento do original, com comentários em branco e o conteúdo das strings trocado por "x". */
+/** Same length as the original, with comments blanked out and string contents replaced by "x". */
 function mask(text) {
   return text.replace(/"(?:\\.|[^"\\\n])*"|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, (token) =>
     token[0] === '"' ? '"' + 'x'.repeat(token.length - 2) + '"' : token.replace(/[^\r\n]/g, ' '),
@@ -13,10 +13,10 @@ function closing(masked, open) {
     if ('{['.includes(masked[i])) depth++;
     else if ('}]'.includes(masked[i]) && --depth === 0) return i;
   }
-  throw new Error('JSON sem fechamento');
+  throw new Error('unclosed JSON');
 }
 
-/** Índice do "{" do valor de `key` no objeto raiz, ou -1. */
+/** Index of the "{" of the value of `key` in the root object, or -1. */
 function objectAt(text, masked, key) {
   const root = masked.indexOf('{');
   const end = closing(masked, root);
@@ -32,7 +32,7 @@ function objectAt(text, masked, key) {
   return -1;
 }
 
-/** Acrescenta `props` ao objeto `key` da raiz, criando-o se não existir. Não substitui propriedades: quem chama garante que faltam. */
+/** Adds `props` to the root object `key`, creating it if missing. Does not replace properties: the caller makes sure they are missing. */
 export function addProperties(text, key, props) {
   const masked = mask(text);
   const found = objectAt(text, masked, key);
@@ -46,8 +46,8 @@ export function addProperties(text, key, props) {
   const indent = base + '  ';
   const added = Object.entries(entries).map(([name, value]) => indent + JSON.stringify(name) + ': ' + JSON.stringify(value, null, 2).replaceAll('\n', eol + indent));
 
-  const last = masked.slice(0, close).trimEnd().length; // depois da última propriedade
-  const end = text.slice(0, close).trimEnd().length; // depois do último comentário
+  const last = masked.slice(0, close).trimEnd().length; // after the last property
+  const end = text.slice(0, close).trimEnd().length; // after the last comment
   const comma = last - 1 === open || masked[last - 1] === ',' ? '' : ',';
   const tail = text.slice(end, close);
   return text.slice(0, last) + comma + text.slice(last, end) + eol + added.join(',' + eol) + (tail.includes('\n') ? tail : eol + base) + text.slice(close);

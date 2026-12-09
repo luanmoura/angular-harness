@@ -1,6 +1,6 @@
 // @ts-check
-// ESLint flat config: Angular 22 + TypeScript type-checked + travas do harness (eslint/harness-rules.mjs).
-// Atenção: no flat config, um bloco posterior SUBSTITUI no-restricted-syntax do anterior; por isso as listas são somadas.
+// ESLint flat config: Angular 22 + type-checked TypeScript + harness guards (eslint/harness-rules.mjs).
+// Note: in flat config, a later block REPLACES the no-restricted-syntax of an earlier one; that is why the lists are combined.
 import eslint from '@eslint/js';
 import angular from 'angular-eslint';
 import { defineConfig } from 'eslint/config';
@@ -46,9 +46,9 @@ export default defineConfig(
       '@typescript-eslint/no-extraneous-class': ['error', { allowWithDecorator: true }],
       '@typescript-eslint/no-confusing-void-expression': ['error', { ignoreArrowShorthand: true }],
       '@typescript-eslint/restrict-template-expressions': ['error', { allowNumber: true }],
-      // Validators.required e outros estáticos não dependem de this.
+      // Validators.required and other statics do not depend on this.
       '@typescript-eslint/unbound-method': ['error', { ignoreStatic: true }],
-      // Material e CDK tipam as opções de open() como classe (MatDialogConfig) e documentam o objeto literal.
+      // Material and CDK type the open() options as a class (MatDialogConfig) and document the object literal.
       '@typescript-eslint/no-unsafe-class-instance-assignment': 'off',
       '@typescript-eslint/ban-ts-comment': [
         'error',
@@ -61,7 +61,7 @@ export default defineConfig(
       ],
     },
   },
-  // tsconfig.json sem references (projetos anteriores ao Angular 20): cada arquivo usa o projeto que o inclui.
+  // tsconfig.json without references (projects older than Angular 20): each file uses the project that includes it.
   ...(projects
     ? [
         {
@@ -70,7 +70,7 @@ export default defineConfig(
         },
       ]
     : []),
-  // Só o código do app é Angular: worker/, e2e/ e supabase/ seguem apenas as regras de TypeScript acima.
+  // Only the app code is Angular: worker/, e2e/ and supabase/ follow only the TypeScript rules above.
   {
     files: ['{src,libs,projects,apps}/**/*.ts'],
     extends: [angular.configs.tsRecommended],
@@ -108,7 +108,7 @@ export default defineConfig(
     files: ['**/*.spec.ts'],
     rules: { 'no-restricted-syntax': ['error', ...SPEC_SYNTAX] },
   },
-  // .ts que nenhum tsconfig inclui (Deno do Supabase, script solto): regras sem tipos, em vez de erro de parsing.
+  // .ts that no tsconfig includes (Supabase Deno, loose script): rules without types instead of a parsing error.
   ...(untyped.length > 0 ? [{ files: untyped, extends: [tseslint.configs.disableTypeChecked] }] : []),
   {
     files: ['{src,libs,projects,apps}/**/*.html'],
@@ -122,7 +122,7 @@ export default defineConfig(
         'error',
         {
           selector: 'BoundAttribute[name=/^(innerHTML|outerHTML)$/]',
-          message: 'Prefira {{ }} a [innerHTML]. HTML dinâmico exige revisão de segurança.',
+          message: 'Prefer {{ }} to [innerHTML]. Dynamic HTML requires a security review.',
         },
       ],
     },

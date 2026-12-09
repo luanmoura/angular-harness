@@ -1,7 +1,7 @@
-// Prova do harness contra as ferramentas reais (ESLint, Stylelint, ngc, Vitest, ng build):
-// o app de referência passa, e cada violação que a documentação promete barrar é barrada.
+// Proof of the harness against the real tools (ESLint, Stylelint, ngc, Vitest, ng build):
+// the reference app passes, and every violation the documentation promises to block is blocked.
 //   node --test kit/e2e/gates.test.mjs
-// HARNESS_WORKSPACE=<pasta> reaproveita o node_modules entre execuções.
+// HARNESS_WORKSPACE=<folder> reuses node_modules between runs.
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -23,12 +23,12 @@ after(() => {
 const gate = (name) => npm(dir, ['run', '--silent', name]);
 const output = (run) => run.stdout + run.stderr;
 
-test('o app de referência passa em npm run verify', () => {
+test('the reference app passes npm run verify', () => {
   const run = npm(dir, ['run', 'verify']);
   assert.equal(run.status, 0, output(run).slice(-4000));
 });
 
-test('o doctor aprova o projeto instalado', () => {
+test('the doctor approves the installed project', () => {
   const run = spawnSync(process.execPath, ['scripts/harness-doctor.mjs', '--skip-tests'], { cwd: dir, encoding: 'utf8' });
   assert.equal(run.status, 0, run.stdout);
 });
@@ -39,28 +39,28 @@ const component = (body, { imports = '', meta = "template: ''" } = {}) =>
   `import { Component } from '@angular/core';\n${imports}\n@Component({ selector: 'app-probe', ${meta} })\nexport class Probe {\n${body}\n}\n`;
 const FEATURE = 'src/app/features/invoices/';
 
-/** arquivo -> [conteúdo, regra esperada, trecho da mensagem]. Sem regra: código correto, não pode ter nenhum erro. */
+/** file -> [content, expected rule, message excerpt]. No rule: correct code, must have no error at all. */
 const TS_PROBES = {
   [FEATURE + 'probe-subscribe.ts']: [
     component('  constructor() {\n    of(1).subscribe();\n  }', { imports: "import { of } from 'rxjs';" }),
-    'no-restricted-syntax', /subscribe\(\) sem encerramento/,
+    'no-restricted-syntax', /subscribe\(\) without teardown/,
   ],
   [FEATURE + 'probe-timer.ts']: [
     component('  constructor() {\n    setTimeout(() => undefined, 1);\n  }'),
-    'harness/timers', /Timer cru/,
+    'harness/timers', /Raw timer/,
   ],
   [FEATURE + 'probe-timer-restart.ts']: [
     component(
       '  private timer: ReturnType<typeof setTimeout> | undefined;\n  later(): void {\n    clearTimeout(this.timer);\n    this.timer = setTimeout(() => undefined, 1);\n  }',
     ),
-    'harness/timers', /Timer cru/,
+    'harness/timers', /Raw timer/,
   ],
   [FEATURE + 'probe-timer-other.ts']: [
     component(
       '  private a: ReturnType<typeof setTimeout> | undefined;\n  private b: ReturnType<typeof setTimeout> | undefined;\n  constructor() {\n    inject(DestroyRef).onDestroy(() => {\n      clearTimeout(this.b);\n    });\n  }\n  later(): void {\n    clearTimeout(this.a);\n    this.a = setTimeout(() => undefined, 1);\n    this.b = undefined;\n  }',
       { imports: "import { DestroyRef, inject } from '@angular/core';" },
     ),
-    'harness/timers', /Timer cru/,
+    'harness/timers', /Raw timer/,
   ],
   [FEATURE + 'probe-ok-timer-destroy-ref.ts']: [
     component(
@@ -87,7 +87,7 @@ const TS_PROBES = {
     component('  readonly a = signal(1);\n  readonly b = signal(1);\n  constructor() {\n    effect(() => {\n      this.b.set(this.a());\n    });\n  }', {
       imports: "import { effect, signal } from '@angular/core';",
     }),
-    'no-restricted-syntax', /effect\(\) não propaga estado/,
+    'no-restricted-syntax', /effect\(\) does not propagate state/,
   ],
   [FEATURE + 'data-access/probe-subject.ts']: [
     "import { BehaviorSubject } from 'rxjs';\nexport const filter = new BehaviorSubject('');\n",
@@ -104,7 +104,7 @@ const TS_PROBES = {
       imports: "import { ChangeDetectionStrategy } from '@angular/core';",
       meta: "template: '', changeDetection: ChangeDetectionStrategy.Eager",
     }),
-    'no-restricted-syntax', /OnPush é obrigatório/,
+    'no-restricted-syntax', /OnPush is required/,
   ],
   [FEATURE + 'probe-input-decorator.ts']: [
     component("  @Input() name = '';", { imports: "import { Input } from '@angular/core';" }),
@@ -122,38 +122,38 @@ const TS_PROBES = {
     component('  readonly router = inject(Router);', {
       imports: "import { inject } from '@angular/core';\nimport { Router } from '@angular/router';",
     }),
-    'no-restricted-syntax', /ui\/ não injeta services/,
+    'no-restricted-syntax', /ui\/ component does not inject services/,
   ],
   [FEATURE + 'ui/probe-ui-api.ts']: [
     "export { InvoicesApi } from '../data-access/invoices.api';\n",
-    'harness/boundaries', /ui\/ só importa tipos/,
+    'harness/boundaries', /ui\/ only imports types/,
   ],
-  [FEATURE + 'probe-http.ts']: ["export { HttpClient } from '@angular/common/http';\n", 'harness/boundaries', /HTTP vive apenas/],
+  [FEATURE + 'probe-http.ts']: ["export { HttpClient } from '@angular/common/http';\n", 'harness/boundaries', /HTTP lives only/],
   'src/app/features/other/probe-cross.ts': [
     "export { toInvoiceStatus } from '../invoices/data-access/invoice.model';\n",
-    'harness/boundaries', /arquivos internos de outra/,
+    'harness/boundaries', /another feature's internal files/,
   ],
   [FEATURE + 'ui/probe-ui-api-alias.ts']: [
     "export { InvoicesApi } from '@app/features/invoices/data-access/invoices.api';\n",
-    'harness/boundaries', /ui\/ só importa tipos/,
+    'harness/boundaries', /ui\/ only imports types/,
   ],
   'src/app/features/other/probe-cross-alias.ts': [
     "export { toInvoiceStatus } from '@app/features/invoices/data-access/invoice.model';\n",
-    'harness/boundaries', /arquivos internos de outra/,
+    'harness/boundaries', /another feature's internal files/,
   ],
   [FEATURE + 'ui/probe-ok-alias.ts']: ["export type { InvoiceStatus } from '@app/features/invoices/data-access/invoice.model';\n"],
   'projects/admin/src/app/core/probe-project.ts': [
     "export { page } from '../features/users/page';\n",
-    'harness/boundaries', /não pode depender de features/,
+    'harness/boundaries', /cannot depend on features/,
   ],
   'projects/admin/src/app/features/users/probe-project-subject.ts': [
     "import { BehaviorSubject } from 'rxjs';\nexport const filter = new BehaviorSubject('');\n",
     'no-restricted-syntax', /BehaviorSubject/,
   ],
-  'src/app/core/domain/probe-domain.ts': ["export { signal } from '@angular/core';\n", 'harness/boundaries', /TypeScript puro/],
+  'src/app/core/domain/probe-domain.ts': ["export { signal } from '@angular/core';\n", 'harness/boundaries', /pure TypeScript/],
   'src/app/core/probe-core.ts': [
     "export { InvoiceList } from '../features/invoices/invoice-list';\n",
-    'harness/boundaries', /não pode depender de features/,
+    'harness/boundaries', /cannot depend on features/,
   ],
   'src/app/core/probe-ts-ignore.ts': ["// @ts-ignore\nexport const n: number = 'x';\n", '@typescript-eslint/ban-ts-comment', /./],
   'src/app/core/probe-any.ts': [
@@ -162,19 +162,19 @@ const TS_PROBES = {
   ],
   'src/app/core/probe-skip.spec.ts': [
     "it.skip('x', () => {\n  expect(1 + 1).toBe(2);\n});\n",
-    'no-restricted-syntax', /pulados/,
+    'no-restricted-syntax', /skipped/,
   ],
   'src/app/core/probe-literal.spec.ts': [
     "it('x', () => {\n  expect(true).toBe(true);\n});\n",
-    'no-restricted-syntax', /literal sempre passa/,
+    'no-restricted-syntax', /literal always passes/,
   ],
   'src/app/core/probe-skip-option.spec.ts': [
     "it('x', { skip: true }, () => {\n  expect(1 + 1).toBe(2);\n});\n",
-    'no-restricted-syntax', /pulados/,
+    'no-restricted-syntax', /skipped/,
   ],
   'src/app/core/probe-empty-table.spec.ts': [
     "it.each([])('x', () => {\n  expect(1 + 1).toBe(2);\n});\n",
-    'no-restricted-syntax', /Tabela vazia/,
+    'no-restricted-syntax', /An empty table/,
   ],
   [FEATURE + 'probe-ok-subscribe.ts']: [
     component(
@@ -185,13 +185,13 @@ const TS_PROBES = {
       },
     ),
   ],
-  // Validators.required é estático: não depende de this.
+  // Validators.required is static: it does not depend on this.
   [FEATURE + 'probe-ok-validators.ts']: ["import { Validators } from '@angular/forms';\nexport const rules = [Validators.required, Validators.email];\n"],
   [FEATURE + 'probe-unbound.ts']: [
     'class Counter {\n  count = 0;\n  increment(): void {\n    this.count++;\n  }\n}\nexport const increment = new Counter().increment;\n',
     '@typescript-eslint/unbound-method', /scoping of `this`/,
   ],
-  // Material e CDK tipam as opções de open() como classe (MatSnackBarConfig) e documentam o literal.
+  // Material and CDK type the open() options as a class (MatSnackBarConfig) and document the literal.
   [FEATURE + 'probe-ok-class-config.ts']: [
     'class SnackConfig {\n  duration = 0;\n}\nconst open = (config: SnackConfig): number => config.duration;\nexport const opened = open({ duration: 1 });\n',
   ],
@@ -206,16 +206,16 @@ const TS_PROBES = {
   ],
 };
 
-test('ESLint barra cada violação prometida e aceita o código correto', async (t) => {
+test('ESLint blocks every promised violation and accepts the correct code', async (t) => {
   const files = Object.fromEntries(Object.entries(TS_PROBES).map(([name, [content]]) => [name, content]));
-  // Alias no tsconfig e um segundo projeto no workspace, que o app de referência não tem.
+  // A tsconfig alias and a second project in the workspace, which the reference app does not have.
   const support = {
     'tsconfig.json': readFileSync(join(dir, 'tsconfig.json'), 'utf8').replace('"compilerOptions": {', '"compilerOptions": { "paths": { "@app/*": ["./src/app/*"] },'),
     'projects/admin/tsconfig.json': '{ "extends": "../../tsconfig.json", "files": [], "include": ["src/**/*.ts"], "references": [] }',
     'projects/admin/src/app/features/users/page.ts': 'export const page = 1;\n',
   };
   const run = withFiles(dir, { ...files, ...support }, () => {
-    assert.notEqual(gate('lint:ts').status, 0, 'npm run lint:ts deveria falhar');
+    assert.notEqual(gate('lint:ts').status, 0, 'npm run lint:ts should fail');
     const args = ['node_modules/eslint/bin/eslint.js', '--format', 'json', ...Object.keys(files)];
     return spawnSync(process.execPath, args, { cwd: dir, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
   });
@@ -223,20 +223,20 @@ test('ESLint barra cada violação prometida e aceita o código correto', async 
   const results = JSON.parse(run.stdout);
   for (const [name, [, rule, message]] of Object.entries(TS_PROBES)) {
     await t.test(name, () => {
-      // Templates inline saem como resultado do mesmo arquivo.
+      // Inline templates come out as results of the same file.
       const messages = results.filter((r) => r.filePath.replaceAll('\\', '/').includes(name)).flatMap((r) => r.messages);
       const found = messages.map((m) => m.ruleId + ': ' + m.message);
       if (!rule) return assert.deepEqual(found, []);
       const hit = messages.some((m) => m.severity === 2 && m.ruleId === rule && message.test(m.message));
-      assert.ok(hit, 'esperava ' + rule + ' ' + message + ', veio: ' + (found.join(' | ') || 'nada'));
+      assert.ok(hit, 'expected ' + rule + ' ' + message + ', got: ' + (found.join(' | ') || 'nothing'));
     });
   }
 });
 
-test('baseline do ESLint aceita as violações antigas, barra as novas e só encolhe', async (t) => {
+test('the ESLint baseline accepts old violations, blocks new ones and only shrinks', async (t) => {
   const old = 'src/app/legacy/old.ts';
   const violation = (name) => `export const ${name} = (value: any): string => String(value);\n`;
-  // withFiles restaura o projeto ao sair, então as execuções são feitas aqui e conferidas depois.
+  // withFiles restores the project on exit, so the runs happen here and are checked afterwards.
   const runs = withFiles(dir, { [old]: violation('a') + violation('b'), 'eslint-suppressions.json': '{}' }, () => ({
     baseline: gate('lint:baseline'),
     lint: gate('lint:ts'),
@@ -246,30 +246,30 @@ test('baseline do ESLint aceita as violações antigas, barra as novas e só enc
     regrown: gate('lint:ts'),
   }));
   const expected = {
-    baseline: ['gera a baseline', true],
-    lint: ['violação antiga passa', true],
-    sameFile: ['violação nova no mesmo arquivo reprova', false],
-    otherFile: ['violação nova em outro arquivo reprova', false],
-    stale: ['corrigir uma obriga a encolher a baseline', false],
-    prune: ['lint:prune encolhe', true],
-    pruned: ['depois de encolher, passa', true],
-    regrown: ['a violação corrigida não pode voltar', false],
+    baseline: ['generates the baseline', true],
+    lint: ['an old violation passes', true],
+    sameFile: ['a new violation in the same file fails', false],
+    otherFile: ['a new violation in another file fails', false],
+    stale: ['fixing one forces the baseline to shrink', false],
+    prune: ['lint:prune shrinks it', true],
+    pruned: ['after shrinking, it passes', true],
+    regrown: ['the fixed violation cannot come back', false],
   };
   for (const [key, [name, passes]] of Object.entries(expected)) {
     await t.test(name, () => assert.equal(runs[key].status === 0, passes, output(runs[key])));
   }
 });
 
-test('projeto que não nasceu com o kit: o lint não acusa o que não é violação', async (t) => {
+test('a project that did not start with the harness: lint does not flag what is not a violation', async (t) => {
   const tsconfig = JSON.parse(readFileSync(join(dir, 'tsconfig.json'), 'utf8').replace(/\/\*.*?\*\//g, ''));
   const old = { ...tsconfig, files: undefined, references: undefined };
   const oldFormat = { 'tsconfig.json': JSON.stringify(old) };
 
-  await t.test('tsconfig sem references: os specs do app de referência continuam limpos', () => {
+  await t.test('tsconfig without references: the reference app specs stay clean', () => {
     const run = withFiles(dir, oldFormat, () => gate('lint:ts'));
     assert.equal(run.status, 0, output(run).slice(-3000));
   });
-  await t.test('tsconfig sem references: violação em código e em spec ainda reprova', () => {
+  await t.test('tsconfig without references: a violation in code and in a spec still fails', () => {
     const bad = 'export const parse = (value: any): string => String(value);\n';
     const run = withFiles(dir, { ...oldFormat, 'src/app/probe.ts': bad, 'src/app/probe.spec.ts': bad }, () => gate('lint:ts'));
     assert.notEqual(run.status, 0);
@@ -277,14 +277,14 @@ test('projeto que não nasceu com o kit: o lint não acusa o que não é violaç
     assert.match(output(run), /probe\.spec\.ts/);
     assert.doesNotMatch(output(run), /Parsing error/);
   });
-  await t.test('HTML que não é template Angular (e-mail do Supabase) fica fora', () => {
+  await t.test('HTML that is not an Angular template (Supabase e-mail) stays out', () => {
     const run = withFiles(dir, { 'supabase/templates/confirm.html': '<p onclick="x()">{{ .Email }}</p>\n' }, () => gate('lint:ts'));
     assert.equal(run.status, 0, output(run).slice(-3000));
   });
-  await t.test('código fora do app segue as regras de TypeScript, não as do Angular', () => {
+  await t.test('code outside the app follows the TypeScript rules, not the Angular ones', () => {
     const files = {
       'worker/tsconfig.json': '{ "compilerOptions": { "strict": true, "target": "ES2022", "module": "preserve", "types": [] }, "include": ["**/*.ts"] }',
-      // Gerado por `wrangler types`, com eslint-disable que a baseline não aceita suprimir.
+      // Generated by `wrangler types`, with an eslint-disable the baseline does not accept suppressing.
       'worker/worker-configuration.d.ts': '/* eslint-disable */\ninterface Env {\n  KEY: string;\n}\n',
       'worker/ok.ts': 'export const ok = (value: string): string => value;\n',
     };
@@ -292,11 +292,11 @@ test('projeto que não nasceu com o kit: o lint não acusa o que não é violaç
     assert.equal(good.status, 0, output(good).slice(-3000));
     const bad = withFiles(dir, { ...files, 'worker/bad.ts': 'export const parse = (value: any): string => String(value);\n' }, () => gate('lint:ts'));
     assert.match(output(bad), /no-explicit-any/);
-    // Quem tem tsconfig continua com as regras que dependem de tipos.
+    // Code with a tsconfig keeps the rules that depend on types.
     const floating = withFiles(dir, { ...files, 'worker/floating.ts': 'const later = async (): Promise<void> => undefined;\nexport const go = (): void => {\n  later();\n};\n' }, () => gate('lint:ts'));
     assert.match(output(floating), /no-floating-promises/);
   });
-  await t.test('TS que nenhum tsconfig inclui (Deno do Supabase, script solto) segue as regras sem tipos', () => {
+  await t.test('TS that no tsconfig includes (Supabase Deno, loose script) follows the rules without types', () => {
     const files = {
       'supabase/functions/hello/index.ts': 'Deno.serve((req: Request) => new Response(req.url));\n',
       'scripts/seed.ts': 'export const seed = (rows: number): number => rows * 2;\n',
@@ -307,20 +307,20 @@ test('projeto que não nasceu com o kit: o lint não acusa o que não é violaç
     assert.match(output(bad), /no-explicit-any/);
     assert.doesNotMatch(output(bad), /Parsing error/);
   });
-  await t.test('features em pages/: a fronteira vale quando o projeto declara a pasta', () => {
+  await t.test('features in pages/: the boundary applies when the project declares the folder', () => {
     const files = { 'src/app/pages/a/a.ts': 'export const a = 1;\n', 'src/app/pages/b/b.ts': "export { a } from '../a/a';\n" };
     const silent = withFiles(dir, files, () => gate('lint:ts'));
     assert.equal(silent.status, 0, output(silent).slice(-3000));
     const declared = withFiles(dir, { ...files, 'harness.config.json': '{ "features": ["pages"] }' }, () => gate('lint:ts'));
     assert.match(output(declared), /harness\/boundaries/);
   });
-  await t.test('e2e que importa de outra pasta passa no typecheck', () => {
+  await t.test('e2e importing from another folder passes typecheck', () => {
     const outDir = { ...tsconfig, compilerOptions: { ...tsconfig.compilerOptions, outDir: './dist/out-tsc' } };
     const files = { 'tsconfig.json': JSON.stringify(outDir), 'worker/limits.ts': 'export const LIMIT = 3;\n', 'e2e/probe.spec.ts': "import { LIMIT } from '../worker/limits';\nexport const twice = LIMIT * 2;\n" };
     const run = withFiles(dir, files, () => gate('typecheck'));
     assert.equal(run.status, 0, output(run).slice(-3000));
   });
-  await t.test('CRLF do checkout no Windows não é erro de formatação', () => {
+  await t.test('CRLF from a Windows checkout is not a formatting error', () => {
     const run = withFiles(dir, { 'src/app/probe.ts': 'export const a = 1;\r\nexport const b = 2;\r\n' }, () => gate('format:check'));
     assert.equal(run.status, 0, output(run));
   });
@@ -329,19 +329,19 @@ test('projeto que não nasceu com o kit: o lint não acusa o que não é violaç
 // ------------------------------------------------------------------------------------------------- Stylelint
 
 const CSS_PROBES = {
-  'cor hexadecimal': ['color: #ff0000;', /color-no-hex/],
-  'cor nomeada': ['color: red;', /color-named/],
-  'função de cor': ['background: rgb(0 0 0 / 50%);', /function-disallowed-list/],
-  'token primitivo em color': ['color: var(--color-blue-600);', /allowed-list/],
-  'token primitivo em shorthand': ['border: 1px solid var(--color-neutral-200);', /disallowed-list/],
-  'px solto em padding': ['padding: 13px;', /allowed-list/],
-  'tokens semânticos': [
+  'hex color': ['color: #ff0000;', /color-no-hex/],
+  'named color': ['color: red;', /color-named/],
+  'color function': ['background: rgb(0 0 0 / 50%);', /function-disallowed-list/],
+  'primitive token in color': ['color: var(--color-blue-600);', /allowed-list/],
+  'primitive token in shorthand': ['border: 1px solid var(--color-neutral-200);', /disallowed-list/],
+  'loose px in padding': ['padding: 13px;', /allowed-list/],
+  'semantic tokens': [
     'margin: 0 auto;\n  padding: var(--space-2) var(--space-4);\n  border: 1px solid var(--color-border-subtle);\n  color: var(--color-text-default);',
     null,
   ],
 };
 
-test('Stylelint barra valores crus e tokens primitivos, e aceita os semânticos', async (t) => {
+test('Stylelint blocks raw values and primitive tokens, and accepts semantic ones', async (t) => {
   for (const [name, [declaration, rule]] of Object.entries(CSS_PROBES)) {
     await t.test(name, () => {
       const run = withFiles(dir, { 'src/app/probe.css': `.probe {\n  ${declaration}\n}\n` }, () => gate('lint:css'));
@@ -351,8 +351,8 @@ test('Stylelint barra valores crus e tokens primitivos, e aceita os semânticos'
   }
 });
 
-test('Stylelint usa os tokens que o projeto declara em harness.config.json', async (t) => {
-  // Soma aos padrões, porque o CSS do app de referência usa os tokens do kit.
+test('Stylelint uses the tokens the project declares in harness.config.json', async (t) => {
+  // Adds to the defaults, because the reference app CSS uses the harness tokens.
   const { tokens, tokenFiles } = harnessConfig(dir);
   const own = { tokens: { color: [...tokens.color, 'text', 'text-*'], space: [...tokens.space, 'sp-*'] }, tokenFiles: [...tokenFiles, 'src/styles/theme.css'] };
   const config = { 'harness.config.json': JSON.stringify(own) };
@@ -370,13 +370,13 @@ test('Stylelint usa os tokens que o projeto declara em harness.config.json', asy
       assert.equal(run.status === 0, passes, output(run));
     });
   }
-  await t.test('o arquivo que define os tokens pode ter cor crua', () => {
+  await t.test('the file that defines the tokens may have a raw color', () => {
     const run = withFiles(dir, { ...config, 'src/styles/theme.css': ':root {\n  --text: #112233;\n}\n' }, () => gate('lint:css'));
     assert.equal(run.status, 0, output(run));
   });
 });
 
-test('Stylelint aceita classe em kebab-case e em BEM, e barra as demais', async (t) => {
+test('Stylelint accepts kebab-case and BEM classes, and blocks the rest', async (t) => {
   for (const [name, passes] of [['card-title', true], ['btn--ink', true], ['card__title', true], ['card__title--big', true], ['cardTitle', false], ['Card', false], ['card__', false]]) {
     await t.test('.' + name, () => {
       const run = withFiles(dir, { 'src/app/probe.css': `.${name} {\n  display: block;\n}\n` }, () => gate('lint:css'));
@@ -385,7 +385,7 @@ test('Stylelint aceita classe em kebab-case e em BEM, e barra as demais', async 
   }
 });
 
-test('baseline do Stylelint aceita as violações antigas e barra as novas', async (t) => {
+test('the Stylelint baseline accepts old violations and blocks new ones', async (t) => {
   const old = 'src/app/legacy/old.css';
   const rule = (name) => `.${name} {\n  color: #ff0000;\n}\n`;
   const runs = withFiles(dir, { [old]: rule('a'), 'stylelint-suppressions.json': '{}', 'eslint-suppressions.json': '{}' }, () => ({
@@ -399,15 +399,15 @@ test('baseline do Stylelint aceita as violações antigas e barra as novas', asy
   }
 });
 
-// -------------------------------------------------------------------------------------------- código gerado
+// -------------------------------------------------------------------------------------------- generated code
 
-test('código gerado fica fora do lint em qualquer projeto; o mesmo código fora de src/gen reprova', async (t) => {
+test('generated code stays out of lint in any project; the same code outside src/gen fails', async (t) => {
   const bad = {
     'lint:ts': ['api.ts', 'export const parse = (value: any): string => String(value);\n'],
     'lint:css': ['api.css', '.probe {\n  color: #ff0000;\n}\n'],
     'format:check': ['api.ts', 'export const a   = 1\n'],
   };
-  // O format:check também lê este arquivo: ele precisa estar no formato do Prettier.
+  // format:check also reads this file: it must be in Prettier format.
   const tsconfig = `{
   "extends": "../../tsconfig.json",
   "files": [],
@@ -423,30 +423,30 @@ test('código gerado fica fora do lint em qualquer projeto; o mesmo código fora
         const generated = run('gen/');
         assert.equal(generated.status, 0, output(generated));
         const handwritten = run('app/');
-        assert.notEqual(handwritten.status, 0, 'o controle precisa reprovar');
+        assert.notEqual(handwritten.status, 0, 'the control must fail');
         assert.match(output(handwritten), /api\.(ts|css)/);
       });
     }
   }
 });
 
-// ---------------------------------------------------------------------------------------------- demais gates
+// ---------------------------------------------------------------------------------------------- other gates
 
 const INVALID = {
-  'formatação fora do padrão': ['format:check', { 'src/app/probe.ts': 'export const a   = 1\n' }, /probe\.ts/],
-  'cor crua em template': ['lint:raw', { 'src/app/probe.html': '<p style="color: #123456">x</p>\n' }, /probe\.html/],
-  'erro de tipo': ['typecheck', { 'src/app/probe.ts': "export const n: number = 'x';\n" }, /probe\.ts/],
-  'índice sem checagem': ['typecheck', { 'src/app/probe.ts': 'export const f = (a: string[]): string => a[0];\n' }, /probe\.ts/],
-  'erro de tipo em spec': ['typecheck', { 'src/app/probe.spec.ts': "export const n: number = 'x';\n" }, /probe\.spec\.ts/],
-  'erro de tipo em template': [
+  'non-standard formatting': ['format:check', { 'src/app/probe.ts': 'export const a   = 1\n' }, /probe\.ts/],
+  'raw color in a template': ['lint:raw', { 'src/app/probe.html': '<p style="color: #123456">x</p>\n' }, /probe\.html/],
+  'type error': ['typecheck', { 'src/app/probe.ts': "export const n: number = 'x';\n" }, /probe\.ts/],
+  'unchecked index': ['typecheck', { 'src/app/probe.ts': 'export const f = (a: string[]): string => a[0];\n' }, /probe\.ts/],
+  'type error in a spec': ['typecheck', { 'src/app/probe.spec.ts': "export const n: number = 'x';\n" }, /probe\.spec\.ts/],
+  'type error in a template': [
     'typecheck',
     { 'src/app/probe.ts': component('  readonly name = 1;', { meta: "template: '{{ name.foo }}'" }) },
     /foo/,
   ],
-  'teste vermelho': ['test:ci', { 'src/app/probe.spec.ts': "it('x', () => {\n  expect([1].length).toBe(2);\n});\n" }, /probe\.spec\.ts/],
+  'red test': ['test:ci', { 'src/app/probe.spec.ts': "it('x', () => {\n  expect([1].length).toBe(2);\n});\n" }, /probe\.spec\.ts/],
 };
 
-test('os demais gates reprovam', async (t) => {
+test('the other gates fail', async (t) => {
   for (const [name, [script, files, pattern]] of Object.entries(INVALID)) {
     await t.test(script + ': ' + name, () => {
       const run = withFiles(dir, files, () => gate(script));
@@ -454,7 +454,7 @@ test('os demais gates reprovam', async (t) => {
       assert.match(output(run), pattern);
     });
   }
-  await t.test('build:prod: CSS de componente acima do budget', () => {
+  await t.test('build:prod: component CSS over budget', () => {
     const css = FEATURE + 'ui/invoice-table.css';
     const bulk = Array.from({ length: 400 }, (_, i) => `.bulk-${i} { inline-size: ${i}px; }`).join('\n');
     const run = withFiles(dir, { [css]: readFileSync(join(dir, css), 'utf8') + bulk }, () => gate('build:prod'));

@@ -1,4 +1,4 @@
-// Regra harness/boundaries chamada direto, sem ESLint instalado. A prova com o ESLint real está em kit/e2e/gates.test.mjs.
+// The harness/boundaries rule called directly, without ESLint installed. The proof with real ESLint is in kit/e2e/gates.test.mjs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
@@ -12,7 +12,7 @@ const PATHS = {
   '@ui/*': ['libs/ui/src/*'],
 };
 
-/** Mensagens que a regra dá para `file` importando `source`. */
+/** Messages the rule gives for `file` importing `source`. */
 function lint(file, source, { options = { paths: PATHS, pathsBasePath: ROOT }, root = ROOT, features } = {}) {
   const found = [];
   const visitor = plugin.rules.boundaries.create({
@@ -27,20 +27,20 @@ function lint(file, source, { options = { paths: PATHS, pathsBasePath: ROOT }, r
 }
 const INVOICES = 'src/app/features/invoices/';
 
-test('barra o mesmo import por caminho relativo e por alias do tsconfig', async (t) => {
+test('blocks the same import by relative path and by tsconfig alias', async (t) => {
   const cases = {
-    'ui/ importa a API': [INVOICES + 'ui/table.ts', /ui\/ só importa tipos/, ['../data-access/invoices.api', '@app/features/invoices/data-access/invoices.api', '@features/invoices/data-access/invoices.api']],
-    'outra feature': ['src/app/features/orders/page.ts', /arquivos internos de outra/, ['../invoices/invoice-list', '@features/invoices/invoice-list', '@invoices']],
-    'core depende de feature': ['src/app/core/x.ts', /não pode depender de features/, ['../features/invoices/invoice-list', '@app/features/invoices/invoice-list']],
-    legado: [INVOICES + 'page.ts', /legacy-adapter/, ['../../legacy/old', '@app/legacy/old']],
-    'domínio impuro': ['src/app/core/domain/money.ts', /TypeScript puro/, ['../http', '@app/core/http', '@angular/core']],
+    'ui/ imports the API': [INVOICES + 'ui/table.ts', /ui\/ only imports types/, ['../data-access/invoices.api', '@app/features/invoices/data-access/invoices.api', '@features/invoices/data-access/invoices.api']],
+    'another feature': ['src/app/features/orders/page.ts', /another feature's internal files/, ['../invoices/invoice-list', '@features/invoices/invoice-list', '@invoices']],
+    'core depends on a feature': ['src/app/core/x.ts', /cannot depend on features/, ['../features/invoices/invoice-list', '@app/features/invoices/invoice-list']],
+    legacy: [INVOICES + 'page.ts', /legacy-adapter/, ['../../legacy/old', '@app/legacy/old']],
+    'impure domain': ['src/app/core/domain/money.ts', /pure TypeScript/, ['../http', '@app/core/http', '@angular/core']],
   };
   for (const [name, [file, message, sources]] of Object.entries(cases)) {
     for (const source of sources) await t.test(name + ': ' + source, () => assert.match(lint(file, source).join(), message));
   }
 });
 
-test('aceita os imports corretos por alias', async (t) => {
+test('accepts the correct imports by alias', async (t) => {
   for (const [file, source] of [
     [INVOICES + 'ui/table.ts', '@features/invoices/data-access/invoice.model'],
     ['src/app/features/orders/page.ts', '@features/invoices/public-api'],
@@ -50,49 +50,49 @@ test('aceita os imports corretos por alias', async (t) => {
   ]) await t.test(source, () => assert.deepEqual(lint(file, source), []));
 });
 
-test('resolve import a partir de baseUrl', () => {
+test('resolves an import from baseUrl', () => {
   const options = { baseUrl: resolve(ROOT, 'src') };
-  assert.match(lint('src/app/core/x.ts', 'app/features/invoices/invoice-list', { options }).join(), /não pode depender/);
+  assert.match(lint('src/app/core/x.ts', 'app/features/invoices/invoice-list', { options }).join(), /cannot depend/);
 });
 
-test('vale em projects/ e apps/, e em pasta cujo caminho já contém /src/app/', async (t) => {
+test('applies in projects/ and apps/, and in a folder whose path already contains /src/app/', async (t) => {
   for (const base of ['projects/admin/', 'apps/web/']) {
-    await t.test(base, () => assert.match(lint(base + INVOICES + 'ui/table.ts', '../data-access/invoices.api').join(), /ui\/ só importa/));
+    await t.test(base, () => assert.match(lint(base + INVOICES + 'ui/table.ts', '../data-access/invoices.api').join(), /ui\/ only imports/));
   }
-  await t.test('/src/app como raiz do container', () => {
+  await t.test('/src/app as the container root', () => {
     const root = resolve('/src/app');
-    assert.match(lint(INVOICES + 'ui/table.ts', '../data-access/invoices.api', { root }).join(), /ui\/ só importa/);
+    assert.match(lint(INVOICES + 'ui/table.ts', '../data-access/invoices.api', { root }).join(), /ui\/ only imports/);
   });
 });
 
-test('sem informação de tipos, continua valendo para caminhos relativos', () => {
-  assert.match(lint('src/app/core/x.ts', '../features/a/a', { options: null }).join(), /não pode depender/);
+test('without type information, still applies to relative paths', () => {
+  assert.match(lint('src/app/core/x.ts', '../features/a/a', { options: null }).join(), /cannot depend/);
 });
 
-test('a pasta de features é a que o projeto declara', async (t) => {
+test('the features folder is the one the project declares', async (t) => {
   const features = ['pages'];
-  await t.test('barra em pages/', () => {
-    assert.match(lint('src/app/pages/orders/page.ts', '../invoices/invoice-list', { features }).join(), /arquivos internos de outra/);
-    assert.match(lint('src/app/core/x.ts', '../pages/a/a', { features }).join(), /não pode depender de pages/);
+  await t.test('blocks in pages/', () => {
+    assert.match(lint('src/app/pages/orders/page.ts', '../invoices/invoice-list', { features }).join(), /another feature's internal files/);
+    assert.match(lint('src/app/core/x.ts', '../pages/a/a', { features }).join(), /cannot depend on pages/);
   });
-  await t.test('sem declarar, pages/ não é feature', () => {
+  await t.test('without a declaration, pages/ is not a feature', () => {
     assert.deepEqual(lint('src/app/pages/orders/page.ts', '../invoices/invoice-list'), []);
   });
-  await t.test('duas pastas de features também não se misturam', () => {
-    assert.match(lint('src/app/pages/orders/page.ts', '../../features/orders/x', { features: ['pages', 'features'] }).join(), /arquivos internos de outra/);
+  await t.test('two features folders do not mix either', () => {
+    assert.match(lint('src/app/pages/orders/page.ts', '../../features/orders/x', { features: ['pages', 'features'] }).join(), /another feature's internal files/);
   });
 });
 
-test('arquivos soltos na raiz da pasta de features formam um conjunto só', async (t) => {
-  await t.test('importam uns aos outros', () => {
+test('loose files at the root of the features folder form a single set', async (t) => {
+  await t.test('they import each other', () => {
     assert.deepEqual(lint('src/app/features/entities.ts', './entity-config'), []);
     assert.deepEqual(lint('src/app/features/finance.ts', '@app/features/charges'), []);
   });
-  await t.test('mas não entram no interior de uma feature em pasta', () => {
-    assert.match(lint('src/app/features/finance.ts', './invoices/ui/table').join(), /arquivos internos de outra/);
+  await t.test('but do not reach inside a feature folder', () => {
+    assert.match(lint('src/app/features/finance.ts', './invoices/ui/table').join(), /another feature's internal files/);
     assert.deepEqual(lint('src/app/features/finance.ts', './invoices/public-api'), []);
   });
-  await t.test('e core/ continua sem depender deles', () => {
-    assert.match(lint('src/app/core/x.ts', '../features/charges').join(), /não pode depender de features/);
+  await t.test('and core/ still does not depend on them', () => {
+    assert.match(lint('src/app/core/x.ts', '../features/charges').join(), /cannot depend on features/);
   });
 });

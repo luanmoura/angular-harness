@@ -1,4 +1,4 @@
-// Atualização: uma versão nova do kit chega ao que o projeto não mexeu, e nunca por cima do que ele personalizou.
+// Upgrade: a new kit version reaches what the project did not touch, and never lands on top of what it customized.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -15,7 +15,7 @@ const json = (dir, file) => JSON.parse(read(dir, file));
 const append = (dir, file, text) => writeFileSync(join(dir, file), read(dir, file) + text);
 const install = (kit, dir, ...flags) => spawnSync(process.execPath, [join(kit, 'kit/install.mjs'), dir, ...flags], { encoding: 'utf8' });
 
-/** App com o kit atual instalado, e uma cópia do kit para receber as mudanças da "versão 2". */
+/** App with the current kit installed, and a copy of the kit to receive the "version 2" changes. */
 function installed(t, overrides = {}) {
   const app = tempProject(t);
   cpSync(join(REPO_ROOT, 'fixtures/app'), app, { recursive: true, filter: (src) => !/node_modules|dist|\.angular/.test(src) });
@@ -26,51 +26,51 @@ function installed(t, overrides = {}) {
   return { app, kit, first };
 }
 
-test('correção do kit chega a arquivo que o projeto não mexeu', (t) => {
+test('a kit fix reaches a file the project did not touch', (t) => {
   const { app, kit } = installed(t);
-  append(kit, HOOK, '// correção de segurança\n');
+  append(kit, HOOK, '// security fix\n');
   writeFileSync(join(kit, 'kit/VERSION'), '99.0.0\n');
 
   const plan = install(kit, app);
-  assert.match(plan.stdout, /ATUALIZAR +\.claude\/hooks\/lib\/policy\.mjs/);
-  assert.doesNotMatch(read(app, HOOK), /correção de segurança/, 'sem --apply não escreve');
+  assert.match(plan.stdout, /UPDATE +\.claude\/hooks\/lib\/policy\.mjs/);
+  assert.doesNotMatch(read(app, HOOK), /security fix/, 'without --apply nothing is written');
 
   const run = install(kit, app, '--apply');
   assert.equal(run.status, 0, run.stdout + run.stderr);
   assert.match(run.stdout, /99\.0\.0/);
-  assert.match(read(app, HOOK), /correção de segurança/);
+  assert.match(read(app, HOOK), /security fix/);
   assert.equal(json(app, MANIFEST).version, '99.0.0');
-  assert.match(install(kit, app).stdout, /Nada a fazer/);
+  assert.match(install(kit, app).stdout, /Nothing to do/);
 });
 
-test('arquivo personalizado que não mudou no kit fica como está, sem virar conflito', (t) => {
+test('a customized file that did not change in the kit stays as it is, without a conflict', (t) => {
   const { app, kit } = installed(t);
-  append(app, '.github/CODEOWNERS', '# times reais\n');
+  append(app, '.github/CODEOWNERS', '# real teams\n');
   append(kit, HOOK, '// v2\n');
   const run = install(kit, app, '--apply');
   assert.equal(run.status, 0, run.stdout);
-  assert.match(run.stdout, /MANTIDO +\.github\/CODEOWNERS/);
-  assert.match(read(app, '.github/CODEOWNERS'), /times reais/);
+  assert.match(run.stdout, /KEPT +\.github\/CODEOWNERS/);
+  assert.match(read(app, '.github/CODEOWNERS'), /real teams/);
 });
 
-test('arquivo que mudou dos dois lados é conflito e não é tocado', (t) => {
+test('a file changed on both sides is a conflict and is not touched', (t) => {
   const { app, kit } = installed(t);
   append(app, HOOK, '// local\n');
   append(kit, HOOK, '// v2\n');
   const run = install(kit, app, '--apply');
   assert.equal(run.status, 2);
-  assert.match(run.stdout, /CONFLITO +\.claude\/hooks\/lib\/policy\.mjs/);
+  assert.match(run.stdout, /CONFLICT +\.claude\/hooks\/lib\/policy\.mjs/);
   assert.match(read(app, HOOK), /local/);
   assert.doesNotMatch(read(app, HOOK), /v2/);
-  assert.doesNotMatch(run.stdout, /Nada a fazer/);
+  assert.doesNotMatch(run.stdout, /Nothing to do/);
 });
 
-test('conflito continua aparecendo até ser mesclado ou aceito', (t) => {
+test('a conflict keeps showing up until it is merged or accepted', (t) => {
   const { app, kit } = installed(t);
   append(app, HOOK, '// local\n');
   append(kit, HOOK, '// v2\n');
   install(kit, app, '--apply');
-  assert.equal(install(kit, app, '--apply').status, 2, 'rodar de novo não pode esconder uma correção pendente');
+  assert.equal(install(kit, app, '--apply').status, 2, 'running again must not hide a pending fix');
 
   const accepted = install(kit, app, '--apply', '--accept-conflicts');
   assert.equal(accepted.status, 0, accepted.stdout);
@@ -78,29 +78,29 @@ test('conflito continua aparecendo até ser mesclado ou aceito', (t) => {
   assert.equal(install(kit, app).status, 0);
 });
 
-test('arquivo do kit apagado de propósito não volta', (t) => {
+test('a kit file deleted on purpose does not come back', (t) => {
   const { app, kit } = installed(t);
   rmSync(join(app, '.github/workflows/agent-task.yml'));
   append(kit, 'config/github/workflows/agent-task.yml', '# v2\n');
   const run = install(kit, app, '--apply');
   assert.equal(run.status, 0, run.stdout);
   assert.equal(existsSync(join(app, '.github/workflows/agent-task.yml')), false);
-  assert.match(run.stdout, /MANTIDO +\.github\/workflows\/agent-task\.yml.*removido/);
+  assert.match(run.stdout, /KEPT +\.github\/workflows\/agent-task\.yml.*removed/);
 });
 
-test('Prettier do projeto sem endOfLine: o aviso diz que o format falha em checkout CRLF', async (t) => {
-  await t.test('sem endOfLine, a nota pede "auto"', () => {
+test('project Prettier without endOfLine: the warning says format fails on a CRLF checkout', async (t) => {
+  await t.test('without endOfLine, the note asks for "auto"', () => {
     const { first } = installed(t, { '.prettierrc': '{ "singleQuote": true }\n' });
-    assert.match(first.stdout, /NOTA +\.prettierrc já configura esta ferramenta.*endOfLine.*auto/);
+    assert.match(first.stdout, /NOTE +\.prettierrc already configures this tool.*endOfLine.*auto/);
   });
-  await t.test('com endOfLine, a nota fica só no "compare"', () => {
+  await t.test('with endOfLine, the note only says "compare"', () => {
     const { first } = installed(t, { '.prettierrc': '{ "singleQuote": true, "endOfLine": "lf" }\n' });
-    assert.match(first.stdout, /NOTA +\.prettierrc já configura/);
+    assert.match(first.stdout, /NOTE +\.prettierrc already configures/);
     assert.doesNotMatch(first.stdout, /endOfLine/);
   });
 });
 
-test('atualização com baseline do ESLint: os próximos passos podam o que a versão nova deixou de apontar', async (t) => {
+test('upgrade with an ESLint baseline: the next steps prune what the new version stopped reporting', async (t) => {
   const upgrade = (t, files) => {
     const { app, kit } = installed(t, files);
     append(kit, HOOK, '// v2\n');
@@ -108,28 +108,28 @@ test('atualização com baseline do ESLint: os próximos passos podam o que a ve
     assert.equal(run.status, 0, run.stdout + run.stderr);
     return run.stdout;
   };
-  await t.test('com baseline', (t) => {
-    const steps = upgrade(t, { 'eslint-suppressions.json': {} }).split('Próximos passos')[1] ?? '';
+  await t.test('with baseline', (t) => {
+    const steps = upgrade(t, { 'eslint-suppressions.json': {} }).split('Next steps')[1] ?? '';
     assert.match(steps, /npm install.*npm run lint:prune.*npm run verify/s);
   });
-  await t.test('sem baseline', (t) => assert.doesNotMatch(upgrade(t, {}), /lint:prune/));
+  await t.test('without baseline', (t) => assert.doesNotMatch(upgrade(t, {}), /lint:prune/));
 });
 
-test('arquivo que saiu do kit é avisado, não apagado', (t) => {
+test('a file that left the kit is reported, not deleted', (t) => {
   const { app, kit } = installed(t);
   rmSync(join(kit, 'scripts/ds-metrics.mjs'));
   const run = install(kit, app, '--apply');
-  assert.match(run.stdout, /NOTA +scripts\/ds-metrics\.mjs/);
+  assert.match(run.stdout, /NOTE +scripts\/ds-metrics\.mjs/);
   assert.ok(existsSync(join(app, 'scripts/ds-metrics.mjs')));
 });
 
-test('scripts e versões do package.json: atualiza os intocados e mantém os do projeto', (t) => {
+test('package.json scripts and versions: updates the untouched ones and keeps the project\'s', (t) => {
   const { app, kit } = installed(t);
   const pkg = json(app, 'package.json');
-  pkg.scripts['verify:fast'] = 'meu verify';
+  pkg.scripts['verify:fast'] = 'my verify';
   writeFiles(app, { 'package.json': pkg });
   const wanted = json(kit, 'config/package.scripts.json');
-  wanted.scripts.lint = 'npm run lint:novo';
+  wanted.scripts.lint = 'npm run lint:new';
   wanted.devDependencies.eslint = '10.99.0';
   wanted.devDependencies.prettier = '3.99.0';
   writeFiles(kit, { 'config/package.scripts.json': wanted });
@@ -137,52 +137,52 @@ test('scripts e versões do package.json: atualiza os intocados e mantém os do 
   const run = install(kit, app, '--apply');
   assert.equal(run.status, 0, run.stdout);
   const after = json(app, 'package.json');
-  assert.equal(after.scripts.lint, 'npm run lint:novo');
+  assert.equal(after.scripts.lint, 'npm run lint:new');
   assert.equal(after.devDependencies.eslint, '10.99.0');
-  assert.equal(after.devDependencies.prettier, '^3.8.1', 'versão que já era do projeto');
-  assert.equal(after.scripts['verify:fast'], 'meu verify');
+  assert.equal(after.devDependencies.prettier, '^3.8.1', 'version that already belonged to the project');
+  assert.equal(after.scripts['verify:fast'], 'my verify');
 });
 
-test('instalação sem manifesto: diferença vira conflito e a saída não diz que está tudo certo', (t) => {
+test('install without a manifest: a difference becomes a conflict and the output does not say all is well', (t) => {
   const { app, kit } = installed(t);
   rmSync(join(app, MANIFEST));
   append(kit, HOOK, '// v2\n');
   const run = install(kit, app, '--apply');
   assert.equal(run.status, 2);
-  assert.match(run.stdout, /CONFLITO +\.claude\/hooks\/lib\/policy\.mjs/);
-  assert.doesNotMatch(run.stdout, /Nada a fazer/);
+  assert.match(run.stdout, /CONFLICT +\.claude\/hooks\/lib\/policy\.mjs/);
+  assert.doesNotMatch(run.stdout, /Nothing to do/);
 });
 
-test('opção do tsconfig que muda no kit fica pendente até alguém decidir', (t) => {
+test('a tsconfig option that changes in the kit stays pending until someone decides', (t) => {
   const { app, kit } = installed(t);
   const strict = json(kit, 'config/tsconfig.strict.json');
   strict.angularCompilerOptions.extendedDiagnostics.defaultCategory = 'warning';
   writeFiles(kit, { 'config/tsconfig.strict.json': strict });
-  for (const attempt of [1, 2]) assert.equal(install(kit, app, '--apply').status, 2, 'execução ' + attempt);
+  for (const attempt of [1, 2]) assert.equal(install(kit, app, '--apply').status, 2, 'run ' + attempt);
   assert.match(read(app, 'tsconfig.json'), /"defaultCategory": "error"/);
   assert.equal(install(kit, app, '--apply', '--accept-conflicts').status, 0);
   assert.equal(install(kit, app).status, 0);
 });
 
-const TSCONFIG = `/* Comentário do time */
+const TSCONFIG = `/* Team comment */
 {
   "compilerOptions": {
-    // desligado até migrar o módulo de relatórios
+    // off until the reports module is migrated
     "strict": false,
-    "target": "ES2022", /* fim */
+    "target": "ES2022", /* end */
   },
   "files": [],
   "references": [{ "path": "./tsconfig.app.json" }, { "path": "./tsconfig.spec.json" }]
 }
 `;
 
-test('tsconfig: acrescenta o que falta, mantém o que o projeto decidiu e preserva comentários', (t) => {
+test('tsconfig: adds what is missing, keeps what the project decided and preserves comments', (t) => {
   const { app, first } = installed(t, { 'tsconfig.json': TSCONFIG });
   assert.equal(first.status, 2);
-  assert.match(first.stdout, /CONFLITO +tsconfig\.json: compilerOptions\.strict/);
+  assert.match(first.stdout, /CONFLICT +tsconfig\.json: compilerOptions\.strict/);
   const text = read(app, 'tsconfig.json');
-  assert.match(text, /Comentário do time/);
-  assert.match(text, /desligado até migrar/);
+  assert.match(text, /Team comment/);
+  assert.match(text, /off until the reports module/);
   assert.match(text, /"strict": false/);
 
   const check = spawnSync(process.execPath, ['--input-type=module', '-e', `

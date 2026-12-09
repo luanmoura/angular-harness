@@ -1,13 +1,13 @@
 #!/usr/bin/env node
-// Instala ou atualiza o harness em um app Angular existente.
-//   node kit/install.mjs <pasta-do-app>           mostra o plano, sem escrever
-//   node kit/install.mjs <pasta-do-app> --apply   aplica
-//   ... --apply --accept-conflicts                registra que os conflitos listados já foram mesclados ou recusados
+// Installs or upgrades the harness in an existing Angular app.
+//   node kit/install.mjs <app-dir>                shows the plan, writes nothing
+//   node kit/install.mjs <app-dir> --apply        applies it
+//   ... --apply --accept-conflicts                records that the listed conflicts were merged or refused
 //
-// Nunca sobrescreve conteúdo do projeto. O que o kit entregou fica registrado em .claude/harness-manifest.json, e a comparação
-// de três lados (entregue antes, projeto hoje, kit novo) decide: arquivo intocado é ATUALIZADO, personalizado é MANTIDO e o
-// que mudou dos dois lados é CONFLITO, para mesclagem humana.
-// Exit 0: ok. Exit 2: ok, com conflitos a resolver. Exit 1: erro.
+// Never overwrites project content. What the kit delivered is recorded in .claude/harness-manifest.json, and a three-way
+// comparison (delivered before, project today, new kit) decides: an untouched file is UPDATED, a customized one is KEPT, and
+// one that changed on both sides is a CONFLICT, for a human to merge.
+// Exit 0: ok. Exit 2: ok, with conflicts to resolve. Exit 1: error.
 
 import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -25,23 +25,23 @@ function fail(message) {
   console.error('install: ' + message);
   process.exit(1);
 }
-if (!targetArg) fail('uso: node kit/install.mjs <pasta-do-app-angular> [--apply]');
+if (!targetArg) fail('usage: node kit/install.mjs <angular-app-dir> [--apply]');
 const TARGET = resolve(targetArg);
 for (const required of ['package.json', 'angular.json', 'tsconfig.json']) {
-  if (!existsSync(join(TARGET, required))) fail(required + ' não encontrado em ' + TARGET + '. O alvo precisa ser a raiz de um workspace Angular.');
+  if (!existsSync(join(TARGET, required))) fail(required + ' not found in ' + TARGET + '. The target must be the root of an Angular workspace.');
 }
 
-const plan = []; // { kind: 'CRIAR' | 'ATUALIZAR' | 'MESCLAR' | 'MANTIDO' | 'CONFLITO' | 'NOTA', text, run? }
+const plan = []; // { kind: 'CREATE' | 'UPDATE' | 'MERGE' | 'KEPT' | 'CONFLICT' | 'NOTE', text, run? }
 
 const MANIFEST = join(TARGET, '.claude/harness-manifest.json');
 const VERSION = readFileSync(join(KIT, 'kit/VERSION'), 'utf8').trim();
-/** O que o kit entregou na última vez: { version, files: { caminho: sha256 }, scripts, devDependencies, tsconfig, budgets, rivals }. */
+/** What the kit delivered last time: { version, files: { path: sha256 }, scripts, devDependencies, tsconfig, budgets, rivals }. */
 const delivered = existsSync(MANIFEST) ? JSON.parse(readFileSync(MANIFEST, 'utf8')) : null;
 const manifest = { version: VERSION, files: {}, scripts: {}, devDependencies: {}, tsconfig: {}, budgets: {}, rivals: {} };
 
 /**
- * Decide o que fazer com um item e registra no manifesto a versão do kit que o projeto já viu.
- * Um conflito não aceito mantém o registro antigo, para continuar aparecendo até alguém resolver.
+ * Decides what to do with an item and records in the manifest the kit version the project has already seen.
+ * A conflict that was not accepted keeps the old record, so it keeps showing up until someone resolves it.
  */
 function decide(group, name, current, wanted) {
   const seen = delivered?.[group]?.[name];
@@ -56,15 +56,15 @@ function decide(group, name, current, wanted) {
   if (record !== undefined) manifest[group][name] = record;
   return outcome;
 }
-const conflict = (text) => plan.push(ACCEPT ? { kind: 'MANTIDO', text: text + ' (conflito aceito)' } : { kind: 'CONFLITO', text });
-const kept = (text) => plan.push({ kind: 'MANTIDO', text });
+const conflict = (text) => plan.push(ACCEPT ? { kind: 'KEPT', text: text + ' (conflict accepted)' } : { kind: 'CONFLICT', text });
+const kept = (text) => plan.push({ kind: 'KEPT', text });
 
-// ----------------------------------------------------------------------------------------- arquivos copiados
+// ------------------------------------------------------------------------------------------------ copied files
 
-/** Diretórios e arquivos copiados na mesma posição. */
+/** Directories and files copied to the same position. */
 const SAME_PLACE = ['.mcp.json', '.claude', '.github', '.husky', '.devcontainer', 'docs', 'e2e', 'scripts', 'tests'];
 const KIT_ONLY = /^\.claude\/(?:settings\.local\.json$|harness-manifest\.json$|agent-memory|plans\/|worktrees\/)|^\.github\/workflows\/|^docs\/harness-log\.md$/;
-/** Templates de config/ e sua posição no app. `rivals`: configs equivalentes que já governariam a ferramenta. */
+/** Templates in config/ and their position in the app. `rivals`: equivalent configs that would already govern the tool. */
 const TEMPLATES = [
   ['config/instructions/AGENTS.md', 'AGENTS.md'],
   ['config/instructions/CLAUDE.md', 'CLAUDE.md'],
@@ -72,7 +72,7 @@ const TEMPLATES = [
   ['config/eslint.config.mjs', 'eslint.config.mjs', /^(eslint\.config\.|\.eslintrc)/],
   ['config/eslint', 'eslint'],
   ['config/stylelint.config.mjs', 'stylelint.config.mjs', /^(stylelint\.config\.|\.stylelintrc)/],
-  ['config/.prettierrc.json', '.prettierrc.json', /^(\.prettierrc|prettier\.config\.)/, 'NOTA'],
+  ['config/.prettierrc.json', '.prettierrc.json', /^(\.prettierrc|prettier\.config\.)/, 'NOTE'],
   ['config/.prettierignore', '.prettierignore'],
   ['config/playwright.config.ts', 'playwright.config.ts', /^playwright\.config\./],
   ['config/vitest.domain.config.ts', 'vitest.domain.config.ts'],
@@ -96,15 +96,15 @@ function planCopy(from, to) {
   };
   switch (decide('files', to, existsSync(dest) ? hashFile(dest) : undefined, hashFile(source))) {
     case 'add':
-      return plan.push({ kind: 'CRIAR', text: to, run: copy });
+      return plan.push({ kind: 'CREATE', text: to, run: copy });
     case 'update':
-      return plan.push({ kind: 'ATUALIZAR', text: to, run: copy });
+      return plan.push({ kind: 'UPDATE', text: to, run: copy });
     case 'custom':
-      return kept(to + ' foi personalizado pelo projeto e não mudou no kit.');
+      return kept(to + ' was customized by the project and did not change in the kit.');
     case 'removed':
-      return kept(to + ' foi removido pelo projeto. Para recebê-lo de novo, apague a entrada dele em .claude/harness-manifest.json.');
+      return kept(to + ' was removed by the project. To get it back, delete its entry in .claude/harness-manifest.json.');
     case 'conflict':
-      return conflict(to + (delivered ? ' mudou no projeto e no kit' : ' já existe e difere do kit') + '; mantido. Compare com ' + from + '.');
+      return conflict(to + (delivered ? ' changed in the project and in the kit' : ' already exists and differs from the kit') + '; kept. Compare with ' + from + '.');
   }
 }
 
@@ -125,16 +125,16 @@ function isFile(rel) {
 
 for (const item of SAME_PLACE) isFile(item) ? planCopy(item, item) : planTree(item, item);
 const rootFiles = readdirSync(TARGET);
-for (const [from, to, rivals, rivalKind = 'CONFLITO'] of TEMPLATES) {
+for (const [from, to, rivals, rivalKind = 'CONFLICT'] of TEMPLATES) {
   const rival = rivals && rootFiles.find((name) => rivals.test(name) && name !== to);
   if (rival) {
-    let note = rival + ' já configura esta ferramenta; ' + to + ' não foi criado. Compare com ' + from + '.';
-    // Sem endOfLine, o Prettier exige LF e o format:check reprova todo arquivo que o Git do Windows trouxe com CRLF.
+    let note = rival + ' already configures this tool; ' + to + ' was not created. Compare with ' + from + '.';
+    // Without endOfLine, Prettier requires LF and format:check rejects every file that Git on Windows checked out with CRLF.
     if (to === '.prettierrc.json' && !/endOfLine/.test(readFileSync(join(TARGET, rival), 'utf8'))) {
-      note += ' Ele não define endOfLine: acrescente "endOfLine": "auto", senão o format falha em checkout com CRLF.';
+      note += ' It does not set endOfLine: add "endOfLine": "auto", or format fails on a CRLF checkout.';
     }
     const version = isFile(from) ? hashFile(join(KIT, from)) : VERSION;
-    if (rivalKind === 'NOTA') plan.push({ kind: 'NOTA', text: note });
+    if (rivalKind === 'NOTE') plan.push({ kind: 'NOTE', text: note });
     else if (decide('rivals', to, rival, version) === 'conflict') conflict(note);
     else kept(note);
     if (delivered?.files[to]) manifest.files[to] = delivered.files[to];
@@ -144,10 +144,10 @@ for (const [from, to, rivals, rivalKind = 'CONFLITO'] of TEMPLATES) {
 
 for (const file of Object.keys(delivered?.files ?? {})) {
   const gone = !(file in manifest.files) && existsSync(join(TARGET, file));
-  if (gone) plan.push({ kind: 'NOTA', text: file + ' não faz mais parte do kit. Apague se o projeto não usa.' });
+  if (gone) plan.push({ kind: 'NOTE', text: file + ' is no longer part of the kit. Delete it if the project does not use it.' });
 }
 
-// ----------------------------------------------------------------------------------------- arquivos mesclados
+// ------------------------------------------------------------------------------------------------ merged files
 
 function planJson(file, mutate) {
   const path = join(TARGET, file);
@@ -156,7 +156,7 @@ function planJson(file, mutate) {
   const before = JSON.stringify(data);
   const changes = mutate(data);
   if (JSON.stringify(data) === before) return;
-  plan.push({ kind: 'MESCLAR', text: file + ': ' + changes.join(', '), run: () => writeFileSync(path, JSON.stringify(data, null, 2) + '\n') });
+  plan.push({ kind: 'MERGE', text: file + ': ' + changes.join(', '), run: () => writeFileSync(path, JSON.stringify(data, null, 2) + '\n') });
 }
 
 const kitJson = (file) => JSON.parse(readFileSync(join(KIT, 'config', file), 'utf8'));
@@ -171,8 +171,8 @@ planJson('package.json', (pkg) => {
     if (outcome === 'add' || outcome === 'update') {
       pkg.scripts[name] = command;
       count.scripts++;
-    } else if (outcome === 'custom') kept('package.json: script "' + name + '" foi personalizado pelo projeto.');
-    else if (outcome === 'conflict') conflict('package.json: script "' + name + '" já existe com outro comando; mantido. O kit usa: ' + command);
+    } else if (outcome === 'custom') kept('package.json: script "' + name + '" was customized by the project.');
+    else if (outcome === 'conflict') conflict('package.json: script "' + name + '" already exists with another command; kept. The kit uses: ' + command);
   }
   pkg.devDependencies ??= {};
   for (const [name, version] of Object.entries(wanted.devDependencies)) {
@@ -183,7 +183,7 @@ planJson('package.json', (pkg) => {
       owner[name] = version;
       count.devDependencies++;
     } else if (outcome === 'conflict' && major(current) !== major(version)) {
-      conflict('package.json: ' + name + ' está em ' + current + '; o kit foi testado com ' + version + '.');
+      conflict('package.json: ' + name + ' is at ' + current + '; the kit was tested with ' + version + '.');
     }
   }
   pkg.devDependencies = Object.fromEntries(Object.entries(pkg.devDependencies).sort(([a], [b]) => (a < b ? -1 : 1)));
@@ -192,11 +192,11 @@ planJson('package.json', (pkg) => {
   if (staged === 'add' || staged === 'update') {
     pkg['lint-staged'] = wanted['lint-staged'];
     changes.push('lint-staged');
-  } else if (staged === 'conflict') conflict('package.json: lint-staged já existe com outra configuração; mantido. Compare com config/package.scripts.json.');
+  } else if (staged === 'conflict') conflict('package.json: lint-staged already exists with another configuration; kept. Compare with config/package.scripts.json.');
   return changes;
 });
 
-/** Só acrescenta opções ausentes, direto no texto: os comentários e as escolhas do projeto ficam. */
+/** Only adds missing options, directly in the text: the project's comments and choices stay. */
 function planTsconfig() {
   const path = join(TARGET, 'tsconfig.json');
   const original = readFileSync(path, 'utf8');
@@ -211,19 +211,19 @@ function planTsconfig() {
       const key = section + '.' + name;
       const outcome = decide('tsconfig', key, has === undefined ? undefined : JSON.stringify(has), JSON.stringify(value));
       if (outcome === 'add') missing[name] = value;
-      else if (outcome === 'custom' || outcome === 'removed') kept('tsconfig.json: ' + key + ' foi decidido pelo projeto.');
+      else if (outcome === 'custom' || outcome === 'removed') kept('tsconfig.json: ' + key + ' was decided by the project.');
       else if (outcome === 'same') continue;
-      // O texto não é reescrito: valor antigo do kit também vira mesclagem humana, e continua pendente até ser aceito.
+      // The text is not rewritten: an old kit value also becomes a human merge, and stays pending until accepted.
       else {
         if (outcome === 'update' && !ACCEPT) manifest.tsconfig[key] = delivered.tsconfig[key];
-        conflict('tsconfig.json: ' + key + ' é ' + JSON.stringify(has) + '; mantido. O kit usa ' + JSON.stringify(value) + '.');
+        conflict('tsconfig.json: ' + key + ' is ' + JSON.stringify(has) + '; kept. The kit uses ' + JSON.stringify(value) + '.');
       }
     }
     if (Object.keys(missing).length === 0) continue;
     merged = addProperties(merged, section, missing);
     added.push(...Object.keys(missing));
   }
-  if (added.length > 0) plan.push({ kind: 'MESCLAR', text: 'tsconfig.json: ' + added.join(', '), run: () => writeFileSync(path, merged) });
+  if (added.length > 0) plan.push({ kind: 'MERGE', text: 'tsconfig.json: ' + added.join(', '), run: () => writeFileSync(path, merged) });
 }
 planTsconfig();
 
@@ -236,7 +236,7 @@ planJson('angular.json', (workspace) => {
     if (project.projectType !== 'application' || !production) continue;
     const current = JSON.stringify(production.budgets ?? []);
     const chosen = current === '[]' || CLI_DEFAULT_BUDGETS.test(current) ? undefined : current;
-    const label = 'budgets de ' + name;
+    const label = 'budgets of ' + name;
     switch (decide('budgets', name, chosen, JSON.stringify(budgets))) {
       case 'add':
       case 'update':
@@ -245,16 +245,16 @@ planJson('angular.json', (workspace) => {
         break;
       case 'custom':
       case 'removed':
-        kept('angular.json: ' + label + ' foram decididos pelo projeto.');
+        kept('angular.json: ' + label + ' were decided by the project.');
         break;
       case 'conflict':
-        conflict('angular.json: ' + label + ' são ' + current + '; mantidos. O kit usa ' + JSON.stringify(budgets) + '.');
+        conflict('angular.json: ' + label + ' are ' + current + '; kept. The kit uses ' + JSON.stringify(budgets) + '.');
     }
   }
   return changed;
 });
 
-/** Acrescenta ao fim as linhas que faltam; o que o projeto já tem fica como está. */
+/** Appends the missing lines at the end; what the project already has stays as it is. */
 function planLines(file, template) {
   const path = join(TARGET, file);
   const current = existsSync(path) ? readFileSync(path, 'utf8') : '';
@@ -262,8 +262,8 @@ function planLines(file, template) {
   const missing = readFileSync(join(KIT, 'config', template), 'utf8').split(/\r?\n/).filter((l) => l && !known.has(l));
   if (missing.length === 0) return;
   plan.push({
-    kind: 'MESCLAR',
-    text: file + ': ' + missing.length + ' linhas',
+    kind: 'MERGE',
+    text: file + ': ' + missing.length + ' lines',
     run: () => writeFileSync(path, (current.trimEnd() + '\n\n' + missing.join('\n') + '\n').trimStart()),
   });
 }
@@ -271,17 +271,17 @@ planLines('.gitignore', 'gitignore');
 planLines('.gitattributes', 'gitattributes');
 
 try {
-  for (const warning of unlayeredApps(harnessConfig(TARGET).features, TARGET)) plan.push({ kind: 'NOTA', text: warning });
+  for (const warning of unlayeredApps(harnessConfig(TARGET).features, TARGET)) plan.push({ kind: 'NOTE', text: warning });
 } catch (error) {
   fail(error.message);
 }
 
-// -------------------------------------------------------------------------------------------------- execução
+// --------------------------------------------------------------------------------------------------- execution
 
 const actions = plan.filter((p) => p.run);
-const conflicts = plan.filter((p) => p.kind === 'CONFLITO');
-const from = delivered && delivered.version !== VERSION ? ' (versão ' + delivered.version + ' para ' + VERSION + ')' : ' (versão ' + VERSION + ')';
-console.log((APPLY ? 'Aplicando em ' : 'Plano para ') + TARGET + from + '\n');
+const conflicts = plan.filter((p) => p.kind === 'CONFLICT');
+const from = delivered && delivered.version !== VERSION ? ' (version ' + delivered.version + ' to ' + VERSION + ')' : ' (version ' + VERSION + ')';
+console.log((APPLY ? 'Applying to ' : 'Plan for ') + TARGET + from + '\n');
 for (const { kind, text } of plan) console.log(kind.padEnd(10) + text);
 if (APPLY) {
   for (const action of actions) action.run();
@@ -289,22 +289,22 @@ if (APPLY) {
   writeFileSync(MANIFEST, JSON.stringify(manifest, null, 2) + '\n');
 }
 
-if (actions.length === 0 && conflicts.length === 0) console.log('\nNada a fazer: o harness já está na versão ' + VERSION + '.');
-else if (actions.length === 0) console.log('\nNenhuma mudança automática.');
-else if (!APPLY) console.log('\nNada foi escrito. Revise e rode de novo com --apply.');
+if (actions.length === 0 && conflicts.length === 0) console.log('\nNothing to do: the harness is already at version ' + VERSION + '.');
+else if (actions.length === 0) console.log('\nNo automatic changes.');
+else if (!APPLY) console.log('\nNothing was written. Review and run again with --apply.');
 else if (delivered && existsSync(join(TARGET, 'eslint-suppressions.json'))) {
-  // Regra relaxada na versão nova deixa supressão sem uso, e o ESLint reprova sobra na baseline.
-  console.log('\nPróximos passos: npm install, npm run lint:prune (tira da baseline o que a versão nova não aponta mais), npm run verify e npm run harness:doctor.');
-} else if (delivered) console.log('\nPróximos passos: npm install, npm run verify e npm run harness:doctor.');
+  // A rule relaxed in the new version leaves unused suppressions, and ESLint rejects leftovers in the baseline.
+  console.log('\nNext steps: npm install, npm run lint:prune (removes from the baseline what the new version no longer reports), npm run verify and npm run harness:doctor.');
+} else if (delivered) console.log('\nNext steps: npm install, npm run verify and npm run harness:doctor.');
 else {
-  console.log('\nPróximos passos:');
+  console.log('\nNext steps:');
   console.log('1. npm install');
-  console.log('2. Adicione @import url("./styles/tokens.css"); ao CSS global e registre TelemetryErrorHandler no app.config.ts.');
-  console.log('3. Declare em harness.config.json a pasta de features e os tokens CSS do projeto, se forem outros.');
+  console.log('2. Add @import url("./styles/tokens.css"); to the global CSS and register TelemetryErrorHandler in app.config.ts.');
+  console.log('3. Declare the project\'s features folder and CSS tokens in harness.config.json, if they differ.');
   console.log('4. npm run format && npm run verify');
-  console.log('5. Troque os times de exemplo em .github/CODEOWNERS e siga docs/adoption.md (branch protection).');
+  console.log('5. Replace the example teams in .github/CODEOWNERS and follow docs/adoption.md (branch protection).');
 }
 if (conflicts.length > 0) {
-  console.log('\n' + conflicts.length + ' conflito(s) para mesclar à mão. Depois de mesclar (ou recusar) todos, rode com --apply --accept-conflicts.');
+  console.log('\n' + conflicts.length + ' conflict(s) to merge by hand. After merging (or refusing) all of them, run with --apply --accept-conflicts.');
 }
 process.exit(conflicts.length > 0 ? 2 : 0);
