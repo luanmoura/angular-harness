@@ -1,4 +1,4 @@
-// Monta o app de referência com o harness instalado, do jeito que um projeto real receberia.
+// Builds the reference app with the harness installed, the way a real project would receive it.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -10,7 +10,7 @@ export const KIT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 
 const NOT_KIT_CONTENT = new Set(['node_modules', '.git', 'dist', '.angular', 'results', 'summaries', 'settings.local.json', 'plans', 'worktrees', 'agent-memory', 'agent-memory-local']);
 
-/** Versão e resumo do conteúdo (1.1.0+3f2a...): duas medições só se comparam se o kit era o mesmo, com ou sem VERSION novo. */
+/** Version and content digest (1.1.0+3f2a...): two measurements compare only if the kit was the same, with or without a new VERSION. */
 export function kitVersion(root = KIT) {
   const hash = createHash('sha256');
   for (const file of walkFiles(root, '', NOT_KIT_CONTENT)) {
@@ -20,15 +20,15 @@ export function kitVersion(root = KIT) {
 }
 
 /**
- * Opcional, mas recomendado: lockfile do package.json já mesclado pelo instalador (por isso mora fora da fixture).
- * Com ele a montagem é reproduzível (npm ci); sem ele, o npm resolve as dependências transitivas na hora.
+ * Optional but recommended: lockfile of the package.json already merged by the installer (that is why it lives outside the fixture).
+ * With it the build is reproducible (npm ci); without it, npm resolves the transitive dependencies on the spot.
  */
 const LOCK = join(KIT, 'fixtures/app.package-lock.json');
 
-/** npm é um .cmd no Windows e só roda via shell; por isso os argumentos aqui são sempre fixos do kit. */
+/** npm is a .cmd on Windows and only runs through a shell; that is why the arguments here are always fixed by the kit. */
 export function npm(cwd, args, options = {}) {
   const env = { ...process.env, CI: 'true', NO_COLOR: '1', NG_CLI_ANALYTICS: 'false', ...options.env };
-  delete env.NODE_TEST_CONTEXT; // senão um node --test filho acha que é worker do pai e não relata falhas
+  delete env.NODE_TEST_CONTEXT; // otherwise a child node --test thinks it is a worker of the parent and does not report failures
   const [command, argv, shell] = process.platform === 'win32' ? [['npm', ...args].join(' '), [], true] : ['npm', args, false];
   return spawnSync(command, argv, {
     cwd,
@@ -40,7 +40,7 @@ export function npm(cwd, args, options = {}) {
   });
 }
 
-/** Recria `dir` a partir da fixture e do kit atuais. Reaproveita node_modules quando as dependências não mudaram. */
+/** Recreates `dir` from the current fixture and kit. Reuses node_modules when the dependencies did not change. */
 export function assemble(dir) {
   mkdirSync(dir, { recursive: true });
   for (const entry of readdirSync(dir)) {
@@ -49,7 +49,7 @@ export function assemble(dir) {
   cpSync(join(KIT, 'fixtures/app'), dir, { recursive: true });
 
   const install = spawnSync(process.execPath, [join(KIT, 'kit/install.mjs'), dir, '--apply'], { encoding: 'utf8' });
-  if (install.status !== 0) throw new Error('kit/install.mjs falhou:\n' + install.stdout + install.stderr);
+  if (install.status !== 0) throw new Error('kit/install.mjs failed:\n' + install.stdout + install.stderr);
 
   const locked = existsSync(LOCK);
   if (locked) copyFileSync(LOCK, join(dir, 'package-lock.json'));
@@ -58,12 +58,12 @@ export function assemble(dir) {
   if (existsSync(stamp) && readFileSync(stamp, 'utf8') === wanted) return dir;
 
   const run = npm(dir, [locked ? 'ci' : 'install', '--no-audit', '--no-fund']);
-  if (run.status !== 0) throw new Error('npm falhou ao instalar a fixture:\n' + run.stdout + run.stderr);
+  if (run.status !== 0) throw new Error('npm failed to install the fixture:\n' + run.stdout + run.stderr);
   writeFileSync(stamp, wanted);
   return dir;
 }
 
-/** Escreve arquivos, executa `action` e devolve o projeto ao estado anterior. */
+/** Writes files, runs `action` and restores the project to its previous state. */
 export function withFiles(dir, files, action) {
   const previous = new Map();
   for (const [name, content] of Object.entries(files)) {

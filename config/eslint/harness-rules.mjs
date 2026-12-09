@@ -1,110 +1,110 @@
-// Regras do harness: transformam em erro de lint o que antes era só texto nas rules e ADRs.
+// Harness rules: turn into lint errors what used to be only text in the rules and ADRs.
 
 import { dirname, resolve } from 'node:path';
 
 const COMPONENT = "ClassDeclaration:has(> Decorator[expression.callee.name=/^(Component|Directive)$/])";
 const UI_INJECTABLE = /^(ElementRef|DestroyRef|Injector|Renderer2|ViewContainerRef|TemplateRef|LOCALE_ID|DOCUMENT|NgControl|Dialog|DialogRef|DIALOG_DATA)$/;
 
-/** Código novo de aplicação (fora de legacy/ e de specs). */
+/** New application code (outside legacy/ and specs). */
 export const APP_SYNTAX = [
   {
     selector: `${COMPONENT} CallExpression[callee.property.name='subscribe']:not(:has(CallExpression[callee.name='takeUntilDestroyed']))`,
-    message: 'subscribe() sem encerramento em componente. Use toSignal(), resource(), async pipe ou .pipe(takeUntilDestroyed()).',
+    message: 'subscribe() without teardown in a component. Use toSignal(), resource(), async pipe or .pipe(takeUntilDestroyed()).',
   },
   {
-    // O callback de um ResizeObserver e similares roda depois, com dado do navegador: não é estado copiado de outro signal.
+    // The callback of a ResizeObserver and similar runs later, with browser data: it is not state copied from another signal.
     selector: "CallExpression[callee.name='effect'] CallExpression[callee.property.name=/^(set|update)$/]:not(NewExpression[callee.name=/^(Resize|Intersection|Mutation|Performance)Observer$/] *)",
-    message: 'effect() não propaga estado. Use computed() ou linkedSignal() (ADR 0002).',
+    message: 'effect() does not propagate state. Use computed() or linkedSignal() (ADR 0002).',
   },
   {
     selector: "NewExpression[callee.name='BehaviorSubject']",
-    message: 'Estado de tela vive na URL, em resource() ou em signal(), não em BehaviorSubject (ADR 0002).',
+    message: 'Screen state lives in the URL, in resource() or in signal(), not in BehaviorSubject (ADR 0002).',
   },
   {
     selector: "CallExpression[callee.property.name=/^bypassSecurityTrust/]",
-    message: 'bypassSecurityTrust* desliga a proteção contra XSS. Exige revisão de segurança.',
+    message: 'bypassSecurityTrust* turns off XSS protection. Requires a security review.',
   },
   {
     selector: "Decorator[expression.callee.name=/^(HostBinding|HostListener)$/]",
-    message: 'Use a propriedade host: {} do decorator no lugar de @HostBinding/@HostListener.',
+    message: 'Use the decorator host: {} property instead of @HostBinding/@HostListener.',
   },
   {
     selector: "MemberExpression[object.name='ChangeDetectionStrategy'][property.name!='OnPush']",
-    message: 'Não relaxe a detecção de mudanças: OnPush é obrigatório (e padrão desde o Angular 22).',
+    message: 'Do not relax change detection: OnPush is required (and the default since Angular 22).',
   },
 ];
 
-/** Componentes de apresentação: só dados por input() e eventos por output(). */
+/** Presentational components: data only through input() and events only through output(). */
 export const UI_SYNTAX = [
   {
     selector: `CallExpression[callee.name='inject'] > Identifier.arguments:not([name=${UI_INJECTABLE}])`,
-    message: 'Componente de ui/ não injeta services. Receba dados por input() e emita por output().',
+    message: 'A ui/ component does not inject services. Receive data through input() and emit through output().',
   },
 ];
 
 export const SPEC_SYNTAX = [
   {
     selector: 'CallExpression[callee.name=/^(xit|xtest|xdescribe|fit|fdescribe)$/]',
-    message: 'Testes focados ou pulados são proibidos no repositório.',
+    message: 'Focused or skipped tests are not allowed in the repository.',
   },
   {
     selector: "MemberExpression[object.name=/^(it|test|describe|suite)$/][property.name=/^(skip|only|todo|skipIf|runIf|fails|fixme)$/]",
-    message: 'Testes focados, pulados ou marcados para falhar são proibidos no repositório.',
+    message: 'Focused, skipped or expected-to-fail tests are not allowed in the repository.',
   },
   {
     selector: "CallExpression[callee.name='expect'] > Literal.arguments",
-    message: 'expect() sobre um literal sempre passa. Verifique o resultado do código.',
+    message: 'expect() on a literal always passes. Check the result of the code.',
   },
   {
     selector: 'CallExpression[callee.name=/^(it|test|describe|suite)$/] > ObjectExpression.arguments > Property[key.name=/^(skip|only|todo|fails)$/]',
-    message: 'Testes focados, pulados ou marcados para falhar são proibidos no repositório.',
+    message: 'Focused, skipped or expected-to-fail tests are not allowed in the repository.',
   },
   {
     selector: 'CallExpression[callee.object.name=/^(it|test|describe|suite)$/][callee.property.name=/^(each|for)$/] > ArrayExpression.arguments[elements.length=0]',
-    message: 'Tabela vazia não executa nenhum teste.',
+    message: 'An empty table runs no test.',
   },
 ];
 
-// ---------------------------------------------------------------------------------- fronteiras de camadas
+// ---------------------------------------------------------------------------------------- layer boundaries
 
 /**
  * 'C:\\x\\src\\app\\features\\invoices\\ui\\table.ts' -> { area: 'features', feature: 'features/invoices', layer: 'ui', file: 'table' }
- * `folders`: pastas de src/app/ que guardam features no projeto (harness.config.json).
+ * `folders`: folders of src/app/ that hold features in the project (harness.config.json).
  */
 function describe(path, folders) {
   const normalized = path.replaceAll('\\', '/');
-  const at = normalized.lastIndexOf('/src/app/'); // a última: a própria raiz do projeto pode ser /src/app
+  const at = normalized.lastIndexOf('/src/app/'); // the last one: the project root itself may be /src/app
   if (at === -1) return null;
   const parts = normalized.slice(at + '/src/app/'.length).split('/');
   const [area, feature, layer] = parts;
   const file = parts.at(-1).replace(/\.ts$/, '');
   if (!folders.includes(area)) return { area: parts.length > 1 ? area : 'app', domain: area === 'core' && feature === 'domain', file };
-  // Layout plano (features/orders.ts): os arquivos soltos na raiz da pasta formam uma feature só.
+  // Flat layout (features/orders.ts): loose files at the root of the folder form a single feature.
   if (parts.length === 2) return { area: 'features', folder: area, feature: area, layer: 'page', file };
   return { area: 'features', folder: area, feature: area + '/' + feature, layer: parts.length > 3 ? layer : 'page', file };
 }
 
 function violation(from, to, source) {
-  if (from.domain && !to?.domain) return 'core/domain é TypeScript puro: não importa Angular nem outras camadas.';
+  if (from.domain && !to?.domain) return 'core/domain is pure TypeScript: it does not import Angular or other layers.';
   if (source.startsWith('@angular/common/http')) {
-    return from.area === 'features' && from.layer !== 'data-access' ? 'HTTP vive apenas em data-access/.' : null;
+    return from.area === 'features' && from.layer !== 'data-access' ? 'HTTP lives only in data-access/.' : null;
   }
   if (!to) return null;
   if (to.area === 'legacy' && from.area !== 'legacy' && !from.file.endsWith('.legacy-adapter')) {
-    return 'Código novo só acessa legacy/ por um arquivo *.legacy-adapter.ts (Strangler Fig).';
+    return 'New code only reaches legacy/ through a *.legacy-adapter.ts file (Strangler Fig).';
   }
-  if (['core', 'shared'].includes(from.area) && to.area === 'features') return from.area + '/ não pode depender de ' + to.folder + '/.';
+  if (['core', 'shared'].includes(from.area) && to.area === 'features') return from.area + '/ cannot depend on ' + to.folder + '/.';
   if (from.area !== 'features' || to.area !== 'features') return null;
-  if (from.feature !== to.feature) return to.file === 'public-api' ? null : 'Uma feature não importa arquivos internos de outra (use public-api.ts).';
-  if (from.layer === 'ui' && to.layer === 'data-access' && !to.file.endsWith('.model')) return 'ui/ só importa tipos de *.model.ts, nunca o restante de data-access/.';
-  if (from.layer === 'ui' && to.layer === 'page') return 'ui/ não depende da página que a usa.';
-  if (from.layer === 'data-access' && to.layer !== 'data-access') return 'data-access/ não depende de ui/ nem de páginas.';
+  if (from.feature !== to.feature) return to.file === 'public-api' ? null : "A feature does not import another feature's internal files (use public-api.ts).";
+  if (from.layer === 'ui' && to.layer === 'data-access' && !to.file.endsWith('.model')) return 'ui/ only imports types from *.model.ts, never the rest of data-access/.';
+  if (from.layer === 'ui' && to.layer === 'page') return 'ui/ does not depend on the page that uses it.';
+  if (from.layer === 'data-access' && to.layer !== 'data-access') return 'data-access/ does not depend on ui/ or on pages.';
   return null;
 }
 
 /**
- * Caminhos para os quais o import pode apontar: relativo, alias de `paths` do tsconfig ou a partir de `baseUrl`.
- * As opções vêm do programa do typescript-eslint, que já resolveu os `extends`.
+ * Paths the import may point to: relative, a tsconfig `paths` alias, or from `baseUrl`.
+ * The options come from the typescript-eslint program, which has already resolved `extends`.
  */
 function candidates(source, context) {
   if (source.startsWith('.')) return [resolve(dirname(context.filename), source)];
@@ -154,7 +154,7 @@ const isComponent = (node) =>
   node.type === 'ClassDeclaration' && node.decorators?.some(({ expression }) => /^(Component|Directive)$/.test(expression.callee?.name ?? ''));
 const isFunction = (node) => /^(ArrowFunctionExpression|FunctionExpression|FunctionDeclaration)$/.test(node.type);
 
-/** Roda quando o componente (ou o effect) termina: ngOnDestroy, destroyRef.onDestroy(() => ...) ou onCleanup(() => ...). */
+/** Runs when the component (or the effect) ends: ngOnDestroy, destroyRef.onDestroy(() => ...) or onCleanup(() => ...). */
 function runsOnDestroy(node) {
   const fn = [...ancestors(node)].find(isFunction);
   const owner = fn?.parent;
@@ -163,7 +163,7 @@ function runsOnDestroy(node) {
   return owner.callee.name === 'onCleanup' || owner.callee.property?.name === 'onDestroy';
 }
 
-/** Onde o id do timer fica guardado: { name: 'this.timer', scope } ou null. Variável local só vale dentro do próprio bloco. */
+/** Where the timer id is kept: { name: 'this.timer', scope } or null. A local variable only counts inside its own block. */
 function storage(node, component, sourceCode) {
   const { parent } = node;
   if (parent.type === 'PropertyDefinition') return { name: 'this.' + sourceCode.getText(parent.key), scope: component };
@@ -176,7 +176,7 @@ function storage(node, component, sourceCode) {
 }
 
 const timers = {
-  meta: { type: 'problem', schema: [], messages: { leak: 'Timer cru vaza ao navegar. Use timer()/interval() do RxJS com takeUntilDestroyed(), ou cancele este timer em DestroyRef.onDestroy().' } },
+  meta: { type: 'problem', schema: [], messages: { leak: 'Raw timer leaks on navigation. Use RxJS timer()/interval() with takeUntilDestroyed(), or cancel this timer in DestroyRef.onDestroy().' } },
   create(context) {
     const started = [];
     const cleared = [];

@@ -1,4 +1,4 @@
-// O kit segue as próprias regras: tem instruções e verify dele, e o doctor distingue o que é do kit do que vai para os projetos.
+// The kit follows its own rules: it has its own instructions and verify, and the doctor tells kit content from what goes to projects.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -20,41 +20,41 @@ function doctor(t, mutate = () => {}) {
   return runNode('scripts/harness-doctor.mjs', ['--skip-tests'], { cwd: dir, env: { ...process.env, CLAUDE_PROJECT_DIR: dir } });
 }
 
-test('a raiz tem verify próprio, sem dependências npm', () => {
+test('the root has its own verify, without npm dependencies', () => {
   const pkg = JSON.parse(read('package.json'));
   assert.equal(pkg.private, true);
   assert.equal(pkg.dependencies ?? pkg.devDependencies, undefined);
   assert.match(pkg.scripts['verify:fast'], /tests\/\*\*.*kit\/tests/);
   assert.match(pkg.scripts.verify, /verify:fast.*harness-doctor/);
-  assert.match(read('.github/workflows/kit.yml'), /run: npm run verify$/m, 'o CI roda o mesmo comando');
+  assert.match(read('.github/workflows/kit.yml'), /run: npm run verify$/m, 'CI runs the same command');
 });
 
-test('as instruções da raiz são do kit; as do projeto ficam em config/', () => {
+test('the root instructions belong to the kit; the project ones live in config/', () => {
   assert.doesNotMatch(read('AGENTS.md'), /src\/app\/|ng serve|httpResource/);
   assert.match(read(INSTRUCTIONS + 'AGENTS.md'), /httpResource/);
   assert.match(read(INSTRUCTIONS + 'CLAUDE.md'), /^@AGENTS\.md/);
 });
 
-test('doctor no kit: sem FAIL e sem cobrar o que só existe em um app', (t) => {
+test('doctor in the kit: no FAIL and no demand for what only exists in an app', (t) => {
   const run = doctor(t);
   assert.equal(run.status, 0, run.stdout);
   assert.match(run.stdout, /\[PASS\] project .*kit/);
-  assert.match(run.stdout, /\[PASS\] budget .*app/i, 'mede também o contexto que o projeto recebe');
+  assert.match(run.stdout, /\[PASS\] budget .*app/i, 'also measures the context the project receives');
   assert.doesNotMatch(run.stdout, /eslint|stylelint|ai-data-policy/);
 });
 
-test('doctor no kit: cada documento é conferido contra o package.json de quem o lê', async (t) => {
+test('doctor in the kit: each document is checked against the package.json of whoever reads it', async (t) => {
   const cases = {
-    'documento do projeto com script que só existe no kit': [append(INSTRUCTIONS + 'AGENTS.md', '\n`npm run so-do-kit`\n'), /so-do-kit.*config\/instructions/],
-    'instrução do kit com script que só existe no projeto': [append('AGENTS.md', '\n`npm run typecheck`\n'), /typecheck.*AGENTS\.md/],
-    'instrução do kit com caminho inexistente': [append('AGENTS.md', '\nVeja `kit/nao-existe.mjs`.\n'), /nao-existe/],
-    'instrução do projeto com caminho inexistente': [append(INSTRUCTIONS + 'CLAUDE.md', '\nVeja `docs/nao-existe.md`.\n'), /nao-existe/],
+    'project document with a script that only exists in the kit': [append(INSTRUCTIONS + 'AGENTS.md', '\n`npm run kit-only`\n'), /kit-only.*config\/instructions/],
+    'kit instruction with a script that only exists in the project': [append('AGENTS.md', '\n`npm run typecheck`\n'), /typecheck.*AGENTS\.md/],
+    'kit instruction with a missing path': [append('AGENTS.md', '\nSee `kit/does-not-exist.mjs`.\n'), /does-not-exist/],
+    'project instruction with a missing path': [append(INSTRUCTIONS + 'CLAUDE.md', '\nSee `docs/does-not-exist.md`.\n'), /does-not-exist/],
   };
   for (const [name, [mutate, pattern]] of Object.entries(cases)) {
     await t.test(name, (t) => {
       const run = doctor(t, (dir) => {
         const pkg = JSON.parse(read('package.json', dir));
-        pkg.scripts['so-do-kit'] = 'x';
+        pkg.scripts['kit-only'] = 'x';
         writeFiles(dir, { 'package.json': pkg });
         mutate(dir);
       });
@@ -64,9 +64,9 @@ test('doctor no kit: cada documento é conferido contra o package.json de quem o
   }
 });
 
-test('Stop no kit: mudança em qualquer código do kit roda a verificação', async (t) => {
+test('Stop in the kit: a change to any kit code runs the verification', async (t) => {
   const changes = ['kit/install.mjs', 'kit/lib/x.mjs', 'config/eslint.config.mjs', 'evals/run.mjs', 'tests/x.test.mjs', 'fixtures/app/src/a.ts', '.claude/hooks/x.mjs', '.claude/settings.json', '.claude/rules/x.md', '.claude/agents/x.md', '.github/workflows/kit.yml'];
-  for (const file of [...changes, 'docs/nota.md', '.claude/settings.local.json']) {
+  for (const file of [...changes, 'docs/note.md', '.claude/settings.local.json']) {
     await t.test(file, (t) => {
       const dir = tempProject(t, {
         'kit/install.mjs': '',
@@ -76,7 +76,7 @@ test('Stop no kit: mudança em qualquer código do kit roda a verificação', as
       const event = { session_id: randomUUID(), cwd: dir };
       const env = { CLAUDE_PROJECT_DIR: dir };
       runHook('session-baseline.mjs', { ...event, source: 'startup' }, env);
-      writeFiles(dir, { [file]: 'mudou' });
+      writeFiles(dir, { [file]: 'changed' });
       assert.equal(runHook('stop-verify.mjs', event, env).status, 0);
       assert.equal(existsSync(join(dir, 'ran.log')), changes.includes(file));
     });
