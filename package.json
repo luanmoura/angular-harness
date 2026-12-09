@@ -1,5 +1,5 @@
 {
-  "name": "angular-harness-kit",
+  "name": "angular-harness",
   "private": true,
   "scripts": {
     "verify:fast": "node --test \"tests/**/*.test.mjs\" \"kit/tests/*.test.mjs\"",
