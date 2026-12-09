@@ -254,13 +254,13 @@ planJson('angular.json', (workspace) => {
   return changed;
 });
 
-/** Appends the missing lines at the end; what the project already has stays as it is. */
+/** Appends the missing lines at the end; what the project already has stays as it is. A reworded comment alone is not a change. */
 function planLines(file, template) {
   const path = join(TARGET, file);
   const current = existsSync(path) ? readFileSync(path, 'utf8') : '';
   const known = new Set(current.split(/\r?\n/).map((l) => l.trim()));
   const missing = readFileSync(join(KIT, 'config', template), 'utf8').split(/\r?\n/).filter((l) => l && !known.has(l));
-  if (missing.length === 0) return;
+  if (!missing.some((l) => !l.startsWith('#'))) return;
   plan.push({
     kind: 'MERGE',
     text: file + ': ' + missing.length + ' lines',
