@@ -1,5 +1,5 @@
-// Detecção de cores cruas em .ts e .html. CSS/SCSS é responsabilidade do Stylelint.
-// Só considera contextos em que o valor é de fato uma cor: literal inteiro, declaração CSS ou função de cor.
+// Raw color detection in .ts and .html. CSS/SCSS is up to Stylelint.
+// Only counts contexts where the value really is a color: a whole literal, a CSS declaration or a color function.
 
 import { stripComments } from '../../.claude/hooks/lib/spec-analysis.mjs';
 
@@ -9,12 +9,12 @@ const COLOR_FUNCTION = /\b(?:rgba?|hsla?|hwb|oklab|oklch|lab|lch)\(\s*[\d.]/i;
 const LITERAL = new RegExp('([\'"`])' + HEX + '\\1', 'i');
 const DECLARATION = new RegExp(CSS_PROPERTY + '[\\w-]*\\s*:[^;{}<>\\n]*' + HEX, 'i');
 const NOT_COLOR_ATTRIBUTES = /\s(?:href|xlink:href|routerLink|fragment|id|for|aria-[\w-]+)\s*=\s*(?:"[^"]*"|'[^']*')/gi;
-/** O navegador lê estas cores fora do CSS: var() não funciona nelas. */
+/** The browser reads these colors outside CSS: var() does not work in them. */
 const META_COLOR = /<meta\b[^>]*\bname=["'](?:theme-color|msapplication-TileColor)["'][^>]*>/gi;
 
 const blank = (text) => text.replace(/[^\n]/g, ' ');
 
-/** Devolve [{ line, text }] com as linhas que contêm cor crua. */
+/** Returns [{ line, text }] for the lines that contain a raw color. */
 export function findRawColors(source, extension) {
   const code = extension === '.html'
     ? source.replace(/<!--[\s\S]*?-->/g, blank).replace(/&#\w+;/g, blank).replace(META_COLOR, blank).replace(NOT_COLOR_ATTRIBUTES, blank)

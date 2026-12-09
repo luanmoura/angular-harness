@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-// Preflight antes de delegar uma tarefa longa ao agente:
-// 1) Verifica working tree limpo.
-// 2) Recusa delegação direta na branch main/master.
-// 3) Cria tag de retorno pre-agent-<timestamp> para rollback determinístico via git.
+// Preflight before handing a long task to the agent:
+// 1) Checks that the working tree is clean.
+// 2) Refuses to delegate straight on the main/master branch.
+// 3) Creates a pre-agent-<timestamp> return tag for a deterministic git rollback.
 
 import { spawnSync } from 'node:child_process';
 
@@ -12,18 +12,18 @@ function git(args) {
 
 const status = git(['status', '--porcelain']);
 if (status.status !== 0) {
-  console.error('agent-preflight: este diretório não é um repositório Git válido.');
+  console.error('agent-preflight: this directory is not a valid Git repository.');
   process.exit(1);
 }
 
 if (status.stdout.trim() !== '') {
-  console.error('agent-preflight: working tree sujo. Faça commit ou stash antes de delegar ao agente.');
+  console.error('agent-preflight: dirty working tree. Commit or stash before handing work to the agent.');
   process.exit(1);
 }
 
 const branch = git(['rev-parse', '--abbrev-ref', 'HEAD']).stdout.trim();
 if (branch === 'main' || branch === 'master') {
-  console.error('agent-preflight: você está em "' + branch + '". Crie uma branch ou worktree por tarefa antes de delegar.');
+  console.error('agent-preflight: you are on "' + branch + '". Create one branch or worktree per task before delegating.');
   process.exit(1);
 }
 
@@ -37,5 +37,5 @@ if (tagged.status !== 0) {
 
 console.log('Preflight OK.');
 console.log('- Branch: ' + branch);
-console.log('- Tag de retorno criada: ' + tag);
-console.log('- Rollback de emergência: git reset --hard ' + tag + ' && git clean -n');
+console.log('- Return tag created: ' + tag);
+console.log('- Emergency rollback: git reset --hard ' + tag + ' && git clean -n');

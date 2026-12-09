@@ -1,10 +1,10 @@
 #!/usr/bin/env node
-// Gate de CI anti-reward-hacking. Compara CADA spec entre a base do PR e o head e reprova se algum passou a verificar
-// menos: expect() removido, enfraquecido ou que não executa, tautologia, teste pulado, spec apagado ou axe sem waiver.
-// Asserções novas em um arquivo não compensam as removidas de outro.
-// Reprova também código novo com comportamento (componente, diretiva, pipe, adapter, domínio) sem spec ao lado.
-// Mudança legítima: outra pessoa aplica a label "assertions-approved", que vale só para o commit atual (assertions.yml).
-// Uso: node scripts/check-assertions-diff.mjs origin/main HEAD
+// Anti-reward-hacking CI gate. Compares EACH spec between the PR base and head and rejects if any now checks less:
+// expect() removed, weakened or never run, tautology, skipped test, deleted spec or axe without a waiver.
+// New assertions in one file do not make up for those removed from another.
+// Also rejects new code with behavior (component, directive, pipe, adapter, domain) without a spec next to it.
+// Legitimate change: another person applies the "assertions-approved" label, valid only for the current commit (assertions.yml).
+// Usage: node scripts/check-assertions-diff.mjs origin/main HEAD
 
 import { spawnSync } from 'node:child_process';
 import { stripComments, unwaivedAxeBypasses, weakenings } from '../.claude/hooks/lib/spec-analysis.mjs';
@@ -14,7 +14,7 @@ const [base = 'origin/main', head = 'HEAD'] = process.argv.slice(2);
 function git(...args) {
   const run = spawnSync('git', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
   if (run.status !== 0) {
-    console.error('check-assertions-diff: git ' + args.join(' ') + ' falhou: ' + (run.stderr || run.error?.message || '').trim());
+    console.error('check-assertions-diff: git ' + args.join(' ') + ' failed: ' + (run.stderr || run.error?.message || '').trim());
     process.exit(1);
   }
   return run.stdout;
@@ -33,7 +33,7 @@ while (changes.length > 0) {
 
   const before = status === 'A' ? '' : git('show', ancestor + ':' + oldPath);
   if (status === 'D') {
-    violations.push(oldPath + ': spec apagado');
+    violations.push(oldPath + ': spec deleted');
     continue;
   }
   const after = git('show', head + ':' + newPath);
@@ -41,7 +41,7 @@ while (changes.length > 0) {
 
   const known = unwaivedAxeBypasses(before).map((b) => b.text);
   for (const { line, text } of unwaivedAxeBypasses(after)) {
-    if (!known.includes(text)) violations.push(newPath + ':' + line + ': exceção de axe sem "// a11y-waiver: #<issue>"');
+    if (!known.includes(text)) violations.push(newPath + ':' + line + ': axe exception without "// a11y-waiver: #<issue>"');
   }
 }
 
@@ -55,14 +55,14 @@ const specs = candidates.length ? git('ls-tree', '-r', '--name-only', '-z', head
 for (const file of candidates) {
   const stem = file.replace(/ts$/, '');
   if (specs.some((spec) => spec.startsWith(stem))) continue;
-  if (testable(file, stripComments(git('show', head + ':' + file), { maskLiterals: true }))) violations.push(file + ': código novo sem spec ao lado (' + stem + 'spec.ts)');
+  if (testable(file, stripComments(git('show', head + ':' + file), { maskLiterals: true }))) violations.push(file + ': new code without a spec next to it (' + stem + 'spec.ts)');
 }
 
 if (violations.length === 0) {
-  console.log('check-assertions-diff OK (' + checked + ' spec(s) alterado(s), nenhum enfraquecido).');
+  console.log('check-assertions-diff OK (' + checked + ' spec(s) changed, none weakened).');
 } else if (process.env.ASSERTIONS_APPROVED === 'true') {
-  console.log('check-assertions-diff: mudanças aprovadas por humano (label assertions-approved):\n- ' + violations.join('\n- '));
+  console.log('check-assertions-diff: changes approved by a human (label assertions-approved):\n- ' + violations.join('\n- '));
 } else {
-  console.error('check-assertions-diff REPROVOU o PR:\n- ' + violations.join('\n- ') + '\nSe for intencional, outra pessoa deve revisar os specs e aplicar a label "assertions-approved" (se ela já está no PR, retire e aplique de novo).');
+  console.error('check-assertions-diff REJECTED the PR:\n- ' + violations.join('\n- ') + '\nIf intentional, another person must review the specs and apply the "assertions-approved" label (if it is already on the PR, remove it and apply it again).');
   process.exit(1);
 }
