@@ -593,7 +593,7 @@ function inspectTooling(name, args) {
 function overridesConfig(name, args) {
   const overrides = {
     eslint: hasShort(args, 'c', 'fo') || hasLong(args, '--config', '--rule', '--no-config-lookup', '--no-eslintrc', '--rulesdir', '--plugin', '--parser', '--no-ignore', '--ignore-pattern', '--suppress-all', '--suppress-rule'),
-    stylelint: hasShort(args, 'c', 'fo') || hasLong(args, '--config', '--config-basedir', '--custom-syntax', '--ignore-path', '--ignore-pattern'),
+    stylelint: hasShort(args, 'c', 'fo') || hasLong(args, '--config', '--config-basedir', '--custom-syntax', '--ignore-path', '--ignore-pattern', '--suppress', '--suppress-location'),
     prettier: hasLong(args, '--config', '--no-config', '--ignore-path', '--plugin'),
   };
   return overrides[name] ?? false;

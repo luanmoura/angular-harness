@@ -3,13 +3,27 @@
 Passos que dependem de pessoas ou de configuração no GitHub. O que é arquivo já foi instalado pelo kit; `npm run harness:doctor` diz o que falta.
 
 ## 1. Deixar o `verify` verde
-1. `npm install` e depois `npx prettier --write src`, em um commit só de formatação.
-2. `npm run verify`. Em um app existente haverá violações antigas:
-   - **ESLint:** `npm run lint:baseline` grava as violações atuais em `eslint-suppressions.json`, e só as novas passam a reprovar. Versione o arquivo. Ao corrigir uma violação antiga, rode `npm run lint:prune`: enquanto a baseline tiver sobra, o lint reprova, então ela só encolhe. Aumentá-la exige aprovação do `CODEOWNERS`.
-   - **TypeScript:** não há baseline. Se `strict` ou outra opção estiver desligada no `tsconfig.json`, o instalador mantém a escolha do projeto e a lista como `CONFLITO`. Ligue uma opção por vez, em PRs próprios.
+1. `npm install` e depois `npm run format`, em um commit só de formatação.
+2. Descreva o projeto em `harness.config.json`, antes de gerar qualquer baseline. Sem isso, o lint acusa convenções diferentes das do kit como se fossem violações:
+
+   | Chave | O que declarar |
+   |---|---|
+   | `features` | Pastas de `src/app/` com as features. Padrão: `features`. Em um app que usa `pages/`, as regras de camadas só agem depois de declará-la |
+   | `tokens` | Nomes das variáveis CSS aceitas, sem `--`: `color`, `space`, `radius` e `fontSize`. `sp-*` aceita `--sp-1`, `--sp-2`... Em `primitive` ficam as que componente nenhum pode usar |
+   | `tokenFiles` | Arquivos que definem os tokens, onde a cor crua é permitida |
+   | `rawColors` | Arquivos `.ts` e `.html`, ou pastas terminadas em `/`, em que a cor é dado e não estilo da tela, como a de um documento exportado |
+
+   Cada lista substitui a do kit inteira. Chave ou valor desconhecido é erro.
+3. `npm run verify`. Em um app existente haverá violações antigas:
+   - **ESLint e Stylelint:** `npm run lint:baseline` grava as violações atuais em `eslint-suppressions.json` e `stylelint-suppressions.json`, e só as novas passam a reprovar. Versione os dois. Aumentá-los exige aprovação do `CODEOWNERS`.
+     - Ao corrigir uma violação do ESLint, rode `npm run lint:prune`: enquanto a baseline tiver sobra, o lint reprova, então ela só encolhe.
+     - O Stylelint não reprova a sobra. Ao corrigir uma violação de CSS, diminua a contagem no arquivo; senão outra igual pode voltar no lugar dela.
+   - **TypeScript:** não há baseline. Se `strict` ou outra opção estiver desligada no `tsconfig.json`, o instalador mantém a escolha do projeto e a lista como `CONFLITO`. A que estiver ausente é ligada. Se `noUncheckedIndexedAccess` trouxer erros demais, que também param os testes e o build, grave `false` no `tsconfig.json`: o instalador respeita e o doctor lembra. Ligue uma opção por vez, em PRs próprios.
+   - **Budgets:** os do projeto ficam, e a diferença aparece como `CONFLITO`. O doctor avisa quando o limite passa do padrão do Angular CLI.
+   - **Workflows:** um `ci.yml` que já existe também fica. Mescle à mão os jobs do kit, sem perder o deploy do projeto. `npm run test:hooks` confere todos os workflows: actions por SHA, checkout sem credencial e `merge_group`.
    - **Arquitetura:** código que não será migrado agora vai para `src/app/legacy/`, onde essas regras não se aplicam.
-3. Importe os tokens no CSS global (`@import url("./styles/tokens.css");`) e registre `TelemetryErrorHandler` no `app.config.ts`, trocando o `console.error` pelo exportador de telemetria do projeto.
-4. Inclua as telas do app em `ROUTES`, em `e2e/a11y.spec.ts`.
+4. Importe os tokens no CSS global (`@import url("./styles/tokens.css");`) e registre `TelemetryErrorHandler` no `app.config.ts`, trocando o `console.error` pelo exportador de telemetria do projeto.
+5. Inclua as telas do app em `ROUTES`, em `e2e/a11y.spec.ts`.
 
 ## 2. Proteger a `main`
 Sem este passo, nenhum gate é obrigatório.

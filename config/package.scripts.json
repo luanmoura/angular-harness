@@ -6,7 +6,7 @@
     "format": "prettier --write --no-error-on-unmatched-pattern \"{src,libs,projects,apps,e2e}/**/*.{ts,html,css,scss,json}\"",
     "format:check": "prettier --check --no-error-on-unmatched-pattern \"{src,libs,projects,apps,e2e}/**/*.{ts,html,css,scss,json}\"",
     "lint:ts": "eslint --max-warnings=0 .",
-    "lint:baseline": "eslint --suppress-all .",
+    "lint:baseline": "eslint --suppress-all . && stylelint --suppress --allow-empty-input \"{src,libs,projects,apps}/**/*.{css,scss}\"",
     "lint:prune": "eslint --prune-suppressions .",
     "lint:css": "stylelint --max-warnings=0 --allow-empty-input \"{src,libs,projects,apps}/**/*.{css,scss}\"",
     "lint:raw": "node scripts/check-raw-values.mjs",

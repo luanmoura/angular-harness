@@ -48,6 +48,8 @@ O validador aceita só `src/`, `libs/`, `projects/`, `apps/` e `e2e/`, sem arqui
 ## Riscos aceitos
 - **Windows nativo:** sem sandbox, só hook e CI. Não processe conteúdo não confiável ali (`docs/adoption.md`).
 - **Escrita dentro do projeto:** o sandbox permite, e um script executado pelo agente pode alterar um gate sem passar pelo guard. Quem barra é o `CODEOWNERS` na revisão.
+- **`harness.config.json` afrouxa gates:** é lá que o projeto diz quais tokens e quais arquivos com cor crua são aceitos. O leitor recusa curinga solto e liberação de `src/` inteiro, o guard pede confirmação para editar e o `CODEOWNERS` cobre o arquivo. Uma lista longa demais ainda depende de revisão.
+- **Sobra na baseline do Stylelint:** ele não reprova contagem maior que a real. Uma violação corrigida pode voltar no mesmo arquivo até alguém diminuir o número.
 - **Agente com o `gh` do usuário:** para o GitHub, o que ele faz é ação do usuário. O guard nega os casos conhecidos, mas um script pode chamar a API. A barreira é a label não poder vir do autor do PR, e a variável `ASSERTIONS_SELF_APPROVAL` abre mão dela.
 - **Registro do npm liberado na máquina local:** quem desenvolve precisa instalar pacotes, e `npm publish` ou o nome de um pacote podem carregar dados. O guard pede confirmação para instalar e para publicar, mas um script executado pelo agente não passa por ele. No CI, o registro está bloqueado para o agente.
 - **`~/.gitconfig` legível no sandbox:** o Git precisa do nome e do e-mail do autor. Um token gravado ali fica ao alcance dos comandos do agente: use um gerenciador de credenciais.

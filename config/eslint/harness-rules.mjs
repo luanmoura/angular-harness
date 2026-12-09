@@ -12,11 +12,8 @@ export const APP_SYNTAX = [
     message: 'subscribe() sem encerramento em componente. Use toSignal(), resource(), async pipe ou .pipe(takeUntilDestroyed()).',
   },
   {
-    selector: `${COMPONENT} CallExpression[callee.name=/^(setTimeout|setInterval)$/]`,
-    message: 'Timer cru vaza ao navegar. Use timer()/interval() do RxJS com takeUntilDestroyed().',
-  },
-  {
-    selector: "CallExpression[callee.name='effect'] CallExpression[callee.property.name=/^(set|update)$/]",
+    // O callback de um ResizeObserver e similares roda depois, com dado do navegador: não é estado copiado de outro signal.
+    selector: "CallExpression[callee.name='effect'] CallExpression[callee.property.name=/^(set|update)$/]:not(NewExpression[callee.name=/^(Resize|Intersection|Mutation|Performance)Observer$/] *)",
     message: 'effect() não propaga estado. Use computed() ou linkedSignal() (ADR 0002).',
   },
   {
@@ -70,16 +67,19 @@ export const SPEC_SYNTAX = [
 
 // ---------------------------------------------------------------------------------- fronteiras de camadas
 
-/** 'C:\\x\\src\\app\\features\\invoices\\ui\\table.ts' -> { area: 'features', feature: 'invoices', layer: 'ui', file: 'table' } */
-function describe(path) {
+/**
+ * 'C:\\x\\src\\app\\features\\invoices\\ui\\table.ts' -> { area: 'features', feature: 'features/invoices', layer: 'ui', file: 'table' }
+ * `folders`: pastas de src/app/ que guardam features no projeto (harness.config.json).
+ */
+function describe(path, folders) {
   const normalized = path.replaceAll('\\', '/');
   const at = normalized.lastIndexOf('/src/app/'); // a última: a própria raiz do projeto pode ser /src/app
   if (at === -1) return null;
   const parts = normalized.slice(at + '/src/app/'.length).split('/');
   const [area, feature, layer] = parts;
   const file = parts.at(-1).replace(/\.ts$/, '');
-  if (area !== 'features') return { area: parts.length > 1 ? area : 'app', domain: area === 'core' && feature === 'domain', file };
-  return { area, feature, layer: parts.length > 3 ? layer : 'page', file };
+  if (!folders.includes(area)) return { area: parts.length > 1 ? area : 'app', domain: area === 'core' && feature === 'domain', file };
+  return { area: 'features', folder: area, feature: area + '/' + feature, layer: parts.length > 3 ? layer : 'page', file };
 }
 
 function violation(from, to, source) {
@@ -91,7 +91,7 @@ function violation(from, to, source) {
   if (to.area === 'legacy' && from.area !== 'legacy' && !from.file.endsWith('.legacy-adapter')) {
     return 'Código novo só acessa legacy/ por um arquivo *.legacy-adapter.ts (Strangler Fig).';
   }
-  if (['core', 'shared'].includes(from.area) && to.area === 'features') return from.area + '/ não pode depender de features/.';
+  if (['core', 'shared'].includes(from.area) && to.area === 'features') return from.area + '/ não pode depender de ' + to.folder + '/.';
   if (from.area !== 'features' || to.area !== 'features') return null;
   if (from.feature !== to.feature) return to.file === 'public-api' ? null : 'Uma feature não importa arquivos internos de outra (use public-api.ts).';
   if (from.layer === 'ui' && to.layer === 'data-access' && !to.file.endsWith('.model')) return 'ui/ só importa tipos de *.model.ts, nunca o restante de data-access/.';
@@ -123,14 +123,19 @@ function candidates(source, context) {
 }
 
 const boundaries = {
-  meta: { type: 'problem', schema: [], messages: { boundary: '{{reason}}' } },
+  meta: {
+    type: 'problem',
+    schema: [{ type: 'object', properties: { features: { type: 'array', items: { type: 'string' } } }, additionalProperties: false }],
+    messages: { boundary: '{{reason}}' },
+  },
   create(context) {
-    const from = describe(context.filename);
+    const folders = context.options[0]?.features ?? ['features'];
+    const from = describe(context.filename, folders);
     if (!from) return {};
     const check = (node) => {
       const source = node.source?.value;
       if (typeof source !== 'string') return;
-      const to = candidates(source, context).map(describe).find(Boolean) ?? null;
+      const to = candidates(source, context).map((path) => describe(path, folders)).find(Boolean) ?? null;
       const reason = violation(from, to, source);
       if (reason) context.report({ node: node.source, messageId: 'boundary', data: { reason } });
     };
@@ -138,4 +143,58 @@ const boundaries = {
   },
 };
 
-export default { meta: { name: 'harness' }, rules: { boundaries } };
+// --------------------------------------------------------------------------------------------------- timers
+
+const ancestors = function* (node) {
+  for (let up = node.parent; up; up = up.parent) yield up;
+};
+const isComponent = (node) =>
+  node.type === 'ClassDeclaration' && node.decorators?.some(({ expression }) => /^(Component|Directive)$/.test(expression.callee?.name ?? ''));
+const isFunction = (node) => /^(ArrowFunctionExpression|FunctionExpression|FunctionDeclaration)$/.test(node.type);
+
+/** Roda quando o componente (ou o effect) termina: ngOnDestroy, destroyRef.onDestroy(() => ...) ou onCleanup(() => ...). */
+function runsOnDestroy(node) {
+  const fn = [...ancestors(node)].find(isFunction);
+  const owner = fn?.parent;
+  if (owner?.type === 'MethodDefinition') return owner.key.name === 'ngOnDestroy';
+  if (owner?.type !== 'CallExpression' || !owner.arguments.includes(fn)) return false;
+  return owner.callee.name === 'onCleanup' || owner.callee.property?.name === 'onDestroy';
+}
+
+/** Onde o id do timer fica guardado: { name: 'this.timer', scope } ou null. Variável local só vale dentro do próprio bloco. */
+function storage(node, component, sourceCode) {
+  const { parent } = node;
+  if (parent.type === 'PropertyDefinition') return { name: 'this.' + sourceCode.getText(parent.key), scope: component };
+  if (parent.type === 'AssignmentExpression' && parent.operator === '=' && parent.right === node) {
+    const name = sourceCode.getText(parent.left);
+    if (/^this\./.test(name)) return { name, scope: component };
+  }
+  if (parent.type === 'VariableDeclarator') return { name: sourceCode.getText(parent.id), scope: parent.parent.parent };
+  return null;
+}
+
+const timers = {
+  meta: { type: 'problem', schema: [], messages: { leak: 'Timer cru vaza ao navegar. Use timer()/interval() do RxJS com takeUntilDestroyed(), ou cancele este timer em DestroyRef.onDestroy().' } },
+  create(context) {
+    const started = [];
+    const cleared = [];
+    return {
+      CallExpression(node) {
+        if (/^(setTimeout|setInterval)$/.test(node.callee.name ?? '')) {
+          const component = [...ancestors(node)].find(isComponent);
+          if (component) started.push({ node, kept: storage(node, component, context.sourceCode) });
+        } else if (/^(clearTimeout|clearInterval)$/.test(node.callee.name ?? '') && node.arguments[0] && runsOnDestroy(node)) {
+          cleared.push({ node, name: context.sourceCode.getText(node.arguments[0]) });
+        }
+      },
+      'Program:exit'() {
+        for (const { node, kept } of started) {
+          const safe = kept && cleared.some((clear) => clear.name === kept.name && [...ancestors(clear.node)].includes(kept.scope));
+          if (!safe) context.report({ node, messageId: 'leak' });
+        }
+      },
+    };
+  },
+};
+
+export default { meta: { name: 'harness' }, rules: { boundaries, timers } };

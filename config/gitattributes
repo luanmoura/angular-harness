@@ -1,0 +1,2 @@
+# Angular Harness: hook do Husky com CRLF não executa, e o Windows converte por padrão (core.autocrlf)
+.husky/** text eol=lf

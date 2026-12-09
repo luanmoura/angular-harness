@@ -8,7 +8,7 @@ paths:
 # UI, Acessibilidade (WCAG 2.2 AA) e Design System
 
 ## Design tokens
-- Cores, espaçamentos, raios e tipografia apenas via tokens semânticos: `var(--color-*)`, `var(--space-1..8)`, `var(--radius-*)`, `var(--font-size-*)`.
+- Cores, espaçamentos, raios e tipografia apenas via tokens semânticos: `var(--color-*)`, `var(--space-1..8)`, `var(--radius-*)`, `var(--font-size-*)`. Se `harness.config.json` declara outros nomes, valem os dele.
 - Nunca use valores crus (`#hex`, `rgb()`, `hsl()`, `oklch()`, nomes de cor como `white`, nem `px` solto em margens/paddings/raios) nem tokens primitivos (`--color-blue-600`) em componentes.
 - Faltou um token semântico? Não invente valor: proponha o token em `tokens/` descrevendo o papel.
 - Mantenha estilos em `styleUrl` (`.css`/`.scss`): o Stylelint não enxerga `styles` inline nem `style="..."` no template.

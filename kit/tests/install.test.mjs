@@ -1,9 +1,9 @@
 // Instalador: idempotente, mostra antes de escrever e nunca sobrescreve o que é do projeto.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cpSync, existsSync, readFileSync } from 'node:fs';
+import { cpSync, existsSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { readJsonc } from '../../scripts/lib/project.mjs';
+import { harnessConfig, readJsonc } from '../../scripts/lib/project.mjs';
 import { REPO_ROOT, runNode, tempProject, writeFiles } from '../../tests/helpers.mjs';
 
 const app = (t, overrides = {}) => {
@@ -34,7 +34,7 @@ test('--apply instala o harness e não leva o que é só do kit', (t) => {
     '.github/workflows/agent-task.yml', '.github/CODEOWNERS', '.husky/pre-commit', 'eslint.config.mjs', 'eslint/harness-rules.mjs',
     'stylelint.config.mjs', 'playwright.config.ts', 'vitest.domain.config.ts', 'stryker.config.json', '.lighthouserc.cjs',
     'style-dictionary.config.mjs', 'tokens/tokens.tokens.json', 'scripts/typecheck.mjs', 'tests/hooks/settings.test.mjs', 'e2e/a11y.spec.ts',
-    'src/app/core/observability/telemetry-error.handler.ts', 'docs/adr/README.md',
+    'src/app/core/observability/telemetry-error.handler.ts', 'docs/adr/README.md', 'harness.config.json',
   ]) assert.ok(existsSync(join(dir, file)), file);
   for (const file of ['AGENTS.md', 'CLAUDE.md']) {
     assert.equal(readFileSync(join(dir, file), 'utf8'), readFileSync(join(REPO_ROOT, 'config/instructions', file), 'utf8'), file + ' do projeto, não o do kit');
@@ -101,4 +101,60 @@ test('recusa alvo que não é um app Angular', (t) => {
   const run = install(tempProject(t, { 'package.json': '{}' }), '--apply');
   assert.equal(run.status, 1);
   assert.match(run.stderr, /angular\.json/);
+});
+
+test('harness.config.json instalado é igual aos padrões do código', (t) => {
+  assert.deepEqual(json(REPO_ROOT, 'config/harness.config.json'), harnessConfig(tempProject(t)));
+});
+
+const production = (dir) => json(dir, 'angular.json').projects['harness-fixture'].architect.build.configurations.production;
+/** O app de referência com os budgets de produção trocados. */
+const appWithBudgets = (t, budgets) => {
+  const dir = app(t);
+  const workspace = json(dir, 'angular.json');
+  workspace.projects['harness-fixture'].architect.build.configurations.production.budgets = budgets;
+  writeFiles(dir, { 'angular.json': workspace });
+  return dir;
+};
+
+test('budgets do projeto ficam, mas a diferença aparece como conflito até alguém aceitar', (t) => {
+  const loose = [{ type: 'initial', maximumWarning: '2MB', maximumError: '5MB' }];
+  const dir = appWithBudgets(t, loose);
+  const run = install(dir, '--apply');
+  assert.deepEqual(production(dir).budgets, loose);
+  assert.match(run.stdout, /CONFLITO.*budgets de harness-fixture.*5MB/);
+  assert.match(install(dir, '--apply').stdout, /CONFLITO.*budgets/, 'continua pendente');
+  install(dir, '--apply', '--accept-conflicts');
+  assert.doesNotMatch(install(dir).stdout, /CONFLITO/);
+});
+
+test('budgets ausentes ou no padrão do CLI recebem os do kit', async (t) => {
+  for (const budgets of [undefined, [], [{ type: 'initial', maximumWarning: '500kB', maximumError: '1MB' }]]) {
+    await t.test(JSON.stringify(budgets) ?? 'sem budgets', (t) => {
+      const dir = appWithBudgets(t, budgets);
+      const run = install(dir, '--apply');
+      assert.equal(run.status, 0, run.stdout);
+      assert.equal(production(dir).budgets[0].maximumError, '500kb');
+    });
+  }
+});
+
+test('avisa quando as features ficam em uma pasta que as regras de camadas não conhecem', (t) => {
+  const pages = app(t, { 'src/app/pages/home/home.ts': 'export const home = 1;\n' });
+  rmSync(join(pages, 'src/app/features'), { recursive: true });
+  const run = install(pages, '--apply');
+  assert.match(run.stdout, /NOTA.*src\/app\/features.*harness\.config\.json/);
+  writeFiles(pages, { 'harness.config.json': { ...harnessConfig(pages), features: ['pages'] } });
+  assert.doesNotMatch(install(pages).stdout, /NOTA.*features/);
+  assert.doesNotMatch(install(app(t)).stdout, /NOTA.*features/);
+});
+
+test('.gitattributes: hook do Husky com CRLF não executa; as linhas do projeto ficam', (t) => {
+  const dir = app(t, { '.gitattributes': '*.png binary\n' });
+  install(dir, '--apply');
+  const text = readFileSync(join(dir, '.gitattributes'), 'utf8');
+  assert.match(text, /^\*\.png binary$/m);
+  assert.match(text, /^\.husky\/\*\* text eol=lf$/m);
+  install(dir, '--apply');
+  assert.equal(readFileSync(join(dir, '.gitattributes'), 'utf8'), text);
 });

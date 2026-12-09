@@ -91,6 +91,8 @@ table('pede aprovação para tudo que define ou executa gates', 'ask', [
   'evals/run.mjs',
   'style-dictionary.config.mjs',
   'eslint-suppressions.json',
+  'stylelint-suppressions.json',
+  'harness.config.json',
   '.vscode/tasks.json',
   '.idea/workspace.xml',
   '.gitmodules',

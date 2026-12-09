@@ -126,3 +126,48 @@ test('sandboxHides: vale a regra mais específica que cobre o caminho', () => {
   assert.equal(hides('/home/ana/.nvm/x', { denyRead: ['~/', '~/.nvm/x'], allowRead: ['~/.nvm'] }), true);
   assert.equal(hides('/home/ana/x', {}), false);
 });
+
+test('documento do projeto com caminho antigo é aviso; instrução do agente continua FAIL', (t) => {
+  const run = doctor(t, (dir) => writeFiles(dir, { 'docs/plans/2025-plano.md': 'Criamos `scripts/nao-existe-mais.js`.\n' }));
+  assert.equal(run.status, 0, run.stdout);
+  assert.match(run.stdout, /\[WARN\] referências .*2025-plano\.md.*nao-existe-mais/);
+});
+
+/** Um app mínimo: sem config/ nem kit/, para o doctor fazer as checagens de projeto. */
+const project = (t, files) => doctor(t, (dir) => {
+  rmSync(join(dir, 'config'), { recursive: true, force: true });
+  const pkg = { scripts: {} };
+  writeFiles(dir, { 'package.json': pkg, ...files });
+});
+
+test('budgets que não barram nada viram aviso', async (t) => {
+  const angular = (...budgets) => ({ projects: { loja: { projectType: 'application', architect: { build: { configurations: { production: { budgets } } } } } } });
+  const initial = (maximumError) => ({ type: 'initial', maximumError });
+  const cases = [
+    ['5MB', angular(initial('5MB')), true],
+    ['2000kb', angular(initial('2000kb')), true],
+    ['só warning', angular({ type: 'initial', maximumWarning: '300kb' }), true],
+    ['sem budget do bundle inicial', angular({ type: 'anyComponentStyle', maximumError: '8kb' }), true],
+    ['estilo de componente de 4 MB', angular(initial('500kb'), { type: 'anyComponentStyle', maximumError: '4MB' }), true],
+    ['1MB, o padrão do CLI', angular(initial('1MB')), false],
+    ['500kb', angular(initial('500kb'), { type: 'anyComponentStyle', maximumError: '8kb' }), false],
+  ];
+  for (const [name, workspace, warns] of cases) {
+    await t.test(name, (t) => {
+      const { stdout } = project(t, { 'angular.json': workspace });
+      assert.match(stdout, warns ? /\[WARN\] budgets .*loja/ : /\[PASS\] budgets/);
+    });
+  }
+});
+
+test('camadas: avisa quando nenhuma pasta de features declarada existe', async (t) => {
+  const page = { 'src/app/pages/home/home.ts': '' };
+  await t.test('código em pages/ sem declarar', (t) => assert.match(project(t, page).stdout, /\[WARN\] camadas .*src\/app\/features/));
+  await t.test('declarado', (t) => assert.match(project(t, { ...page, 'harness.config.json': { features: ['pages'] } }).stdout, /\[PASS\] camadas/));
+  await t.test('workspace com projects/', (t) => assert.match(project(t, { 'projects/web/src/app/features/a/a.ts': '' }).stdout, /\[PASS\] camadas/));
+});
+
+test('harness.config.json inválido é FAIL com o motivo', (t) => {
+  const run = project(t, { 'harness.config.json': { feature: ['pages'] } });
+  assert.match(run.stdout, /\[FAIL\].*chave desconhecida feature/);
+});

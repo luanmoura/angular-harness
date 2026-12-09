@@ -8,7 +8,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { claudeVersion, readJsonc, sandboxHides, walkFiles } from './lib/project.mjs';
+import { claudeVersion, harnessConfig, readJsonc, sandboxHides, unlayeredApps, walkFiles } from './lib/project.mjs';
 
 const ROOT = resolve(process.env.CLAUDE_PROJECT_DIR || process.cwd());
 const SKIP_TESTS = process.argv.includes('--skip-tests');
@@ -175,11 +175,17 @@ function budget(label, files, indexes) {
   record(heavy ? 'WARN' : 'PASS', 'orçamento', label + ': ' + lines + ' linhas (~' + tokens + ' tokens com índices).', heavy ? 'Mova detalhes para rules com paths: ou skills.' : '');
 }
 
-/** Caminhos e scripts citados para o agente precisam existir: instrução quebrada vira alucinação. */
+/**
+ * Caminhos e scripts citados para o agente precisam existir: instrução quebrada vira alucinação.
+ * Documento do próprio projeto (plano antigo, ata) pode citar o que já foi apagado: só avisa.
+ */
 function checkReferences() {
   const own = ['AGENTS.md', 'CLAUDE.md'];
   const docs = [...own, ...(KIT ? APP_INSTRUCTIONS : []), ...walkFiles(ROOT, 'docs'), ...walkFiles(ROOT, '.claude')].filter((f) => f.endsWith('.md') && has(f));
+  const delivered = (has('.claude/harness-manifest.json') && strictJson('.claude/harness-manifest.json').data?.files) || {};
+  const guides = (doc) => KIT || own.includes(doc) || doc.startsWith('.claude/') || doc in delivered;
   const broken = new Set();
+  const stale = new Set();
   // No kit, os templates vivem em config/ (ex.: config/github/workflows) e vão para a posição final na instalação.
   const exists = (path) => has(path) || has('config/' + path.replace(/^\./, ''));
   const folders = 'docs|scripts|tests|\\.claude|\\.github|\\.devcontainer|\\.husky';
@@ -188,11 +194,15 @@ function checkReferences() {
     const text = read(doc);
     const roots = KIT && own.includes(doc) ? folders + '|kit|config|evals|fixtures' : folders;
     for (const [, path] of text.matchAll(new RegExp('[`@]((?:' + roots + ')/[\\w./-]*\\w)', 'g'))) {
-      if (!/NNN|settings\.local/.test(path) && !exists(path)) broken.add(doc + ' cita ' + path + ', que não existe.');
+      if (!/NNN|settings\.local/.test(path) && !exists(path)) (guides(doc) ? broken : stale).add(doc + ' cita ' + path + ', que não existe.');
     }
-    for (const [, name] of text.matchAll(/npm run ([\w:-]*\w)/g)) commands.set((KIT && !own.includes(doc) ? 'config/package.scripts.json' : 'package.json') + ' ' + name, doc);
+    for (const [, name] of text.matchAll(/npm run ([\w:-]*\w)/g)) {
+      const key = (KIT && !own.includes(doc) ? 'config/package.scripts.json' : 'package.json') + ' ' + name;
+      if (guides(doc) || !commands.has(key)) commands.set(key, doc);
+    }
   }
-  report('referências', 'Caminhos citados na documentação existem.', [...broken]);
+  report('referências', 'Caminhos citados para o agente existem.', [...broken]);
+  for (const problem of stale) record('WARN', 'referências', problem);
 
   if (!has('package.json')) return;
   const missing = [];
@@ -201,13 +211,32 @@ function checkReferences() {
     if (error) return record('FAIL', 'package.json', file + ': ' + error);
     for (const [key, doc] of commands) {
       const [owner, name] = key.split(' ');
-      if (owner === file && !pkg.scripts?.[name]) missing.push('script ' + name + ' ausente em ' + file + ' (citado em ' + doc + ').');
+      if (owner !== file || pkg.scripts?.[name]) continue;
+      const problem = 'script ' + name + ' ausente em ' + file + ' (citado em ' + doc + ').';
+      if (guides(doc)) missing.push(problem);
+      else record('WARN', 'package.json', problem);
     }
   }
   report('package.json', 'Todos os scripts citados para o agente existem.', missing, KIT ? 'Corrija o documento ou o script.' : 'Reinstale os scripts do kit.');
 }
 
 // --------------------------------------------------------------------------------------------------- projeto
+
+/** '2 MB' -> 2000000. Percentual e texto que o Angular não aceita viram NaN, que não é maior que nada. */
+function bytes(size) {
+  const [, number, unit] = /^\s*([\d.]+)\s*([kmg]?)b?\s*$/i.exec(String(size)) ?? [];
+  return Number(number) * 1000 ** ['', 'k', 'm', 'g'].indexOf(unit?.toLowerCase());
+}
+
+/** Limites do ng new (1 MB no bundle inicial, 8 kB por componente): acima deles o budget existe, mas não barra nada. */
+function looseBudgets(budgets) {
+  const limits = [['initial', 1_000_000, true], ['anyComponentStyle', 8_000, false]];
+  return limits.flatMap(([type, max, required]) => {
+    const errors = budgets.filter((b) => b.type === type && b.maximumError).map((b) => b.maximumError);
+    if (errors.length === 0) return required ? ['sem maximumError para ' + type + '.'] : [];
+    return errors.filter((size) => bytes(size) > max).map((size) => type + ' só reprova acima de ' + size + '; o padrão do Angular CLI é ' + max / 1000 + ' kB.');
+  });
+}
 
 function checkProject() {
   if (KIT) return record('PASS', 'projeto', 'Repositório do kit: as checagens de app não se aplicam.');
@@ -224,9 +253,10 @@ function checkProject() {
   }
   if (has('angular.json')) {
     const apps = Object.entries(readJsonc(at('angular.json')).projects ?? {}).filter(([, p]) => p.projectType === 'application');
-    const without = apps.filter(([, p]) => !p.architect?.build?.configurations?.production?.budgets?.length);
-    report('budgets', 'Budgets de produção configurados.', without.map(([name]) => name + ' sem budgets de produção.'), '', 'WARN');
+    const loose = apps.flatMap(([name, p]) => looseBudgets(p.architect?.build?.configurations?.production?.budgets ?? []).map((problem) => name + ': ' + problem));
+    report('budgets', 'Budgets de produção barram crescimento.', loose, 'Meça com npm run build:prod e fixe o limite pouco acima do tamanho atual.', 'WARN');
   }
+  report('camadas', 'As regras de camadas valem para as features do projeto.', unlayeredApps(harnessConfig(ROOT).features, ROOT), '', 'WARN');
   const configs = [
     ['eslint', 'node_modules/eslint/bin/eslint.js', 'src/main.ts'],
     ['stylelint', 'node_modules/stylelint/bin/stylelint.mjs', 'src/styles.css'],

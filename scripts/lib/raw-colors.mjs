@@ -9,13 +9,15 @@ const COLOR_FUNCTION = /\b(?:rgba?|hsla?|hwb|oklab|oklch|lab|lch)\(\s*[\d.]/i;
 const LITERAL = new RegExp('([\'"`])' + HEX + '\\1', 'i');
 const DECLARATION = new RegExp(CSS_PROPERTY + '[\\w-]*\\s*:[^;{}<>\\n]*' + HEX, 'i');
 const NOT_COLOR_ATTRIBUTES = /\s(?:href|xlink:href|routerLink|fragment|id|for|aria-[\w-]+)\s*=\s*(?:"[^"]*"|'[^']*')/gi;
+/** O navegador lê estas cores fora do CSS: var() não funciona nelas. */
+const META_COLOR = /<meta\b[^>]*\bname=["'](?:theme-color|msapplication-TileColor)["'][^>]*>/gi;
 
 const blank = (text) => text.replace(/[^\n]/g, ' ');
 
 /** Devolve [{ line, text }] com as linhas que contêm cor crua. */
 export function findRawColors(source, extension) {
   const code = extension === '.html'
-    ? source.replace(/<!--[\s\S]*?-->/g, blank).replace(/&#\w+;/g, blank).replace(NOT_COLOR_ATTRIBUTES, blank)
+    ? source.replace(/<!--[\s\S]*?-->/g, blank).replace(/&#\w+;/g, blank).replace(META_COLOR, blank).replace(NOT_COLOR_ATTRIBUTES, blank)
     : stripComments(source);
   const original = source.split(/\r?\n/);
   return code

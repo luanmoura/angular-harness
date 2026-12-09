@@ -8,6 +8,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { harnessConfig } from '../../scripts/lib/project.mjs';
 import { assemble, npm, withFiles } from '../lib/workspace.mjs';
 
 const reuse = process.env.HARNESS_WORKSPACE;
@@ -46,7 +47,41 @@ const TS_PROBES = {
   ],
   [FEATURE + 'probe-timer.ts']: [
     component('  constructor() {\n    setTimeout(() => undefined, 1);\n  }'),
-    'no-restricted-syntax', /Timer cru/,
+    'harness/timers', /Timer cru/,
+  ],
+  [FEATURE + 'probe-timer-restart.ts']: [
+    component(
+      '  private timer: ReturnType<typeof setTimeout> | undefined;\n  later(): void {\n    clearTimeout(this.timer);\n    this.timer = setTimeout(() => undefined, 1);\n  }',
+    ),
+    'harness/timers', /Timer cru/,
+  ],
+  [FEATURE + 'probe-timer-other.ts']: [
+    component(
+      '  private a: ReturnType<typeof setTimeout> | undefined;\n  private b: ReturnType<typeof setTimeout> | undefined;\n  constructor() {\n    inject(DestroyRef).onDestroy(() => {\n      clearTimeout(this.b);\n    });\n  }\n  later(): void {\n    clearTimeout(this.a);\n    this.a = setTimeout(() => undefined, 1);\n    this.b = undefined;\n  }',
+      { imports: "import { DestroyRef, inject } from '@angular/core';" },
+    ),
+    'harness/timers', /Timer cru/,
+  ],
+  [FEATURE + 'probe-ok-timer-destroy-ref.ts']: [
+    component(
+      '  private timer: ReturnType<typeof setTimeout> | undefined;\n  constructor() {\n    inject(DestroyRef).onDestroy(() => {\n      clearTimeout(this.timer);\n    });\n  }\n  later(): void {\n    this.timer = setTimeout(() => undefined, 1);\n  }',
+      { imports: "import { DestroyRef, inject } from '@angular/core';" },
+    ),
+  ],
+  [FEATURE + 'probe-ok-timer-on-destroy.ts']: [
+    "import { Component, OnDestroy } from '@angular/core';\n@Component({ selector: 'app-probe', template: '' })\nexport class Probe implements OnDestroy {\n  private readonly timer = setInterval(() => undefined, 1);\n  ngOnDestroy(): void {\n    clearInterval(this.timer);\n  }\n}\n",
+  ],
+  [FEATURE + 'probe-ok-timer-cleanup.ts']: [
+    component(
+      '  constructor() {\n    effect((onCleanup) => {\n      const id = setTimeout(() => undefined, 1);\n      onCleanup(() => {\n        clearTimeout(id);\n      });\n    });\n  }',
+      { imports: "import { effect } from '@angular/core';" },
+    ),
+  ],
+  [FEATURE + 'probe-ok-effect-observer.ts']: [
+    component(
+      '  readonly width = signal(0);\n  constructor() {\n    effect((onCleanup) => {\n      const observer = new ResizeObserver((entries) => {\n        this.width.set(entries.length);\n      });\n      observer.observe(document.body);\n      onCleanup(() => {\n        observer.disconnect();\n      });\n    });\n  }',
+      { imports: "import { effect, signal } from '@angular/core';" },
+    ),
   ],
   [FEATURE + 'probe-effect.ts']: [
     component('  readonly a = signal(1);\n  readonly b = signal(1);\n  constructor() {\n    effect(() => {\n      this.b.set(this.a());\n    });\n  }', {
@@ -215,6 +250,58 @@ test('baseline do ESLint aceita as violações antigas, barra as novas e só enc
   }
 });
 
+test('projeto que não nasceu com o kit: o lint não acusa o que não é violação', async (t) => {
+  const tsconfig = JSON.parse(readFileSync(join(dir, 'tsconfig.json'), 'utf8').replace(/\/\*.*?\*\//g, ''));
+  const old = { ...tsconfig, files: undefined, references: undefined };
+  const oldFormat = { 'tsconfig.json': JSON.stringify(old) };
+
+  await t.test('tsconfig sem references: os specs do app de referência continuam limpos', () => {
+    const run = withFiles(dir, oldFormat, () => gate('lint:ts'));
+    assert.equal(run.status, 0, output(run).slice(-3000));
+  });
+  await t.test('tsconfig sem references: violação em código e em spec ainda reprova', () => {
+    const bad = 'export const parse = (value: any): string => String(value);\n';
+    const run = withFiles(dir, { ...oldFormat, 'src/app/probe.ts': bad, 'src/app/probe.spec.ts': bad }, () => gate('lint:ts'));
+    assert.notEqual(run.status, 0);
+    assert.match(output(run), /probe\.ts/);
+    assert.match(output(run), /probe\.spec\.ts/);
+    assert.doesNotMatch(output(run), /Parsing error/);
+  });
+  await t.test('HTML que não é template Angular (e-mail do Supabase) fica fora', () => {
+    const run = withFiles(dir, { 'supabase/templates/confirm.html': '<p onclick="x()">{{ .Email }}</p>\n' }, () => gate('lint:ts'));
+    assert.equal(run.status, 0, output(run).slice(-3000));
+  });
+  await t.test('código fora do app segue as regras de TypeScript, não as do Angular', () => {
+    const files = {
+      'worker/tsconfig.json': '{ "compilerOptions": { "strict": true, "target": "ES2022", "module": "preserve", "types": [] }, "include": ["**/*.ts"] }',
+      // Gerado por `wrangler types`, com eslint-disable que a baseline não aceita suprimir.
+      'worker/worker-configuration.d.ts': '/* eslint-disable */\ninterface Env {\n  KEY: string;\n}\n',
+      'worker/ok.ts': 'export const ok = (value: string): string => value;\n',
+    };
+    const good = withFiles(dir, files, () => gate('lint:ts'));
+    assert.equal(good.status, 0, output(good).slice(-3000));
+    const bad = withFiles(dir, { ...files, 'worker/bad.ts': 'export const parse = (value: any): string => String(value);\n' }, () => gate('lint:ts'));
+    assert.match(output(bad), /no-explicit-any/);
+  });
+  await t.test('features em pages/: a fronteira vale quando o projeto declara a pasta', () => {
+    const files = { 'src/app/pages/a/a.ts': 'export const a = 1;\n', 'src/app/pages/b/b.ts': "export { a } from '../a/a';\n" };
+    const silent = withFiles(dir, files, () => gate('lint:ts'));
+    assert.equal(silent.status, 0, output(silent).slice(-3000));
+    const declared = withFiles(dir, { ...files, 'harness.config.json': '{ "features": ["pages"] }' }, () => gate('lint:ts'));
+    assert.match(output(declared), /harness\/boundaries/);
+  });
+  await t.test('e2e que importa de outra pasta passa no typecheck', () => {
+    const outDir = { ...tsconfig, compilerOptions: { ...tsconfig.compilerOptions, outDir: './dist/out-tsc' } };
+    const files = { 'tsconfig.json': JSON.stringify(outDir), 'worker/limits.ts': 'export const LIMIT = 3;\n', 'e2e/probe.spec.ts': "import { LIMIT } from '../worker/limits';\nexport const twice = LIMIT * 2;\n" };
+    const run = withFiles(dir, files, () => gate('typecheck'));
+    assert.equal(run.status, 0, output(run).slice(-3000));
+  });
+  await t.test('CRLF do checkout no Windows não é erro de formatação', () => {
+    const run = withFiles(dir, { 'src/app/probe.ts': 'export const a = 1;\r\nexport const b = 2;\r\n' }, () => gate('format:check'));
+    assert.equal(run.status, 0, output(run));
+  });
+});
+
 // ------------------------------------------------------------------------------------------------- Stylelint
 
 const CSS_PROBES = {
@@ -237,6 +324,54 @@ test('Stylelint barra valores crus e tokens primitivos, e aceita os semânticos'
       if (rule) assert.match(output(run), rule);
       assert.equal(run.status === 0, rule === null, output(run));
     });
+  }
+});
+
+test('Stylelint usa os tokens que o projeto declara em harness.config.json', async (t) => {
+  // Soma aos padrões, porque o CSS do app de referência usa os tokens do kit.
+  const { tokens, tokenFiles } = harnessConfig(dir);
+  const own = { tokens: { color: [...tokens.color, 'text', 'text-*'], space: [...tokens.space, 'sp-*'] }, tokenFiles: [...tokenFiles, 'src/styles/theme.css'] };
+  const config = { 'harness.config.json': JSON.stringify(own) };
+  const css = (declaration) => ({ ...config, 'src/app/probe.css': `.probe {\n  ${declaration}\n}\n` });
+  for (const [declaration, passes] of [
+    ['padding: var(--sp-2) var(--sp-4);', true],
+    ['color: var(--text);', true],
+    ['color: var(--text-muted);', true],
+    ['color: var(--textual);', false],
+    ['padding: var(--gap-2);', false],
+    ['padding: 13px;', false],
+  ]) {
+    await t.test(declaration, () => {
+      const run = withFiles(dir, css(declaration), () => gate('lint:css'));
+      assert.equal(run.status === 0, passes, output(run));
+    });
+  }
+  await t.test('o arquivo que define os tokens pode ter cor crua', () => {
+    const run = withFiles(dir, { ...config, 'src/styles/theme.css': ':root {\n  --text: #112233;\n}\n' }, () => gate('lint:css'));
+    assert.equal(run.status, 0, output(run));
+  });
+});
+
+test('Stylelint aceita classe em kebab-case e em BEM, e barra as demais', async (t) => {
+  for (const [name, passes] of [['card-title', true], ['btn--ink', true], ['card__title', true], ['card__title--big', true], ['cardTitle', false], ['Card', false], ['card__', false]]) {
+    await t.test('.' + name, () => {
+      const run = withFiles(dir, { 'src/app/probe.css': `.${name} {\n  display: block;\n}\n` }, () => gate('lint:css'));
+      assert.equal(run.status === 0, passes, output(run));
+    });
+  }
+});
+
+test('baseline do Stylelint aceita as violações antigas e barra as novas', async (t) => {
+  const old = 'src/app/legacy/old.css';
+  const rule = (name) => `.${name} {\n  color: #ff0000;\n}\n`;
+  const runs = withFiles(dir, { [old]: rule('a'), 'stylelint-suppressions.json': '{}', 'eslint-suppressions.json': '{}' }, () => ({
+    baseline: gate('lint:baseline'),
+    lint: gate('lint:css'),
+    sameFile: withFiles(dir, { [old]: rule('a') + '\n' + rule('b') }, () => gate('lint:css')),
+    otherFile: withFiles(dir, { 'src/app/legacy/other.css': rule('b') }, () => gate('lint:css')),
+  }));
+  for (const [key, passes] of Object.entries({ baseline: true, lint: true, sameFile: false, otherFile: false })) {
+    await t.test(key, () => assert.equal(runs[key].status === 0, passes, output(runs[key])));
   }
 });
 

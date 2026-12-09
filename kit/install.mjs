@@ -13,7 +13,7 @@ import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseJsonc, walkFiles } from '../scripts/lib/project.mjs';
+import { harnessConfig, parseJsonc, unlayeredApps, walkFiles } from '../scripts/lib/project.mjs';
 import { addProperties } from './lib/jsonc.mjs';
 
 const KIT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -35,9 +35,9 @@ const plan = []; // { kind: 'CRIAR' | 'ATUALIZAR' | 'MESCLAR' | 'MANTIDO' | 'CON
 
 const MANIFEST = join(TARGET, '.claude/harness-manifest.json');
 const VERSION = readFileSync(join(KIT, 'kit/VERSION'), 'utf8').trim();
-/** O que o kit entregou na última vez: { version, files: { caminho: sha256 }, scripts, devDependencies, tsconfig, rivals }. */
+/** O que o kit entregou na última vez: { version, files: { caminho: sha256 }, scripts, devDependencies, tsconfig, budgets, rivals }. */
 const delivered = existsSync(MANIFEST) ? JSON.parse(readFileSync(MANIFEST, 'utf8')) : null;
-const manifest = { version: VERSION, files: {}, scripts: {}, devDependencies: {}, tsconfig: {}, rivals: {} };
+const manifest = { version: VERSION, files: {}, scripts: {}, devDependencies: {}, tsconfig: {}, budgets: {}, rivals: {} };
 
 /**
  * Decide o que fazer com um item e registra no manifesto a versão do kit que o projeto já viu.
@@ -82,6 +82,7 @@ const TEMPLATES = [
   ['config/tokens/tokens.tokens.json', 'tokens/tokens.tokens.json'],
   ['config/observability', 'src/app/core/observability'],
   ['config/docs/harness-log.md', 'docs/harness-log.md'],
+  ['config/harness.config.json', 'harness.config.json'],
 ];
 
 const hashFile = (file) => createHash('sha256').update(readFileSync(file, 'utf8').replaceAll('\r\n', '\n')).digest('hex');
@@ -229,24 +230,46 @@ planJson('angular.json', (workspace) => {
   for (const [name, project] of Object.entries(workspace.projects ?? {})) {
     const production = project.architect?.build?.configurations?.production;
     if (project.projectType !== 'application' || !production) continue;
-    if (!production.budgets?.length || CLI_DEFAULT_BUDGETS.test(JSON.stringify(production.budgets))) {
-      production.budgets = structuredClone(budgets);
-      changed.push('budgets de ' + name);
+    const current = JSON.stringify(production.budgets ?? []);
+    const chosen = current === '[]' || CLI_DEFAULT_BUDGETS.test(current) ? undefined : current;
+    const label = 'budgets de ' + name;
+    switch (decide('budgets', name, chosen, JSON.stringify(budgets))) {
+      case 'add':
+      case 'update':
+        production.budgets = structuredClone(budgets);
+        changed.push(label);
+        break;
+      case 'custom':
+      case 'removed':
+        kept('angular.json: ' + label + ' foram decididos pelo projeto.');
+        break;
+      case 'conflict':
+        conflict('angular.json: ' + label + ' são ' + current + '; mantidos. O kit usa ' + JSON.stringify(budgets) + '.');
     }
   }
   return changed;
 });
 
-const gitignorePath = join(TARGET, '.gitignore');
-const currentIgnore = existsSync(gitignorePath) ? readFileSync(gitignorePath, 'utf8') : '';
-const known = new Set(currentIgnore.split(/\r?\n/).map((l) => l.trim()));
-const missing = readFileSync(join(KIT, 'config/gitignore'), 'utf8').split(/\r?\n/).filter((l) => l && !known.has(l));
-if (missing.length > 0) {
+/** Acrescenta ao fim as linhas que faltam; o que o projeto já tem fica como está. */
+function planLines(file, template) {
+  const path = join(TARGET, file);
+  const current = existsSync(path) ? readFileSync(path, 'utf8') : '';
+  const known = new Set(current.split(/\r?\n/).map((l) => l.trim()));
+  const missing = readFileSync(join(KIT, 'config', template), 'utf8').split(/\r?\n/).filter((l) => l && !known.has(l));
+  if (missing.length === 0) return;
   plan.push({
     kind: 'MESCLAR',
-    text: '.gitignore: ' + missing.length + ' linhas',
-    run: () => writeFileSync(gitignorePath, (currentIgnore.trimEnd() + '\n\n' + missing.join('\n') + '\n').trimStart()),
+    text: file + ': ' + missing.length + ' linhas',
+    run: () => writeFileSync(path, (current.trimEnd() + '\n\n' + missing.join('\n') + '\n').trimStart()),
   });
+}
+planLines('.gitignore', 'gitignore');
+planLines('.gitattributes', 'gitattributes');
+
+try {
+  for (const warning of unlayeredApps(harnessConfig(TARGET).features, TARGET)) plan.push({ kind: 'NOTA', text: warning });
+} catch (error) {
+  fail(error.message);
 }
 
 // -------------------------------------------------------------------------------------------------- execução
@@ -270,8 +293,9 @@ else {
   console.log('\nPróximos passos:');
   console.log('1. npm install');
   console.log('2. Adicione @import url("./styles/tokens.css"); ao CSS global e registre TelemetryErrorHandler no app.config.ts.');
-  console.log('3. npx prettier --write src && npm run verify');
-  console.log('4. Troque os times de exemplo em .github/CODEOWNERS e siga docs/adoption.md (branch protection).');
+  console.log('3. Declare em harness.config.json a pasta de features e os tokens CSS do projeto, se forem outros.');
+  console.log('4. npm run format && npm run verify');
+  console.log('5. Troque os times de exemplo em .github/CODEOWNERS e siga docs/adoption.md (branch protection).');
 }
 if (conflicts.length > 0) {
   console.log('\n' + conflicts.length + ' conflito(s) para mesclar à mão. Depois de mesclar (ou recusar) todos, rode com --apply --accept-conflicts.');

@@ -154,6 +154,9 @@ table('pede aprovação para trocar a configuração do lint na linha de comando
   'npx eslint --rule "no-console: off" src',
   'npx eslint --no-config-lookup src',
   'npx stylelint --config x.json "src/**/*.css"',
+  'npx stylelint --suppress "src/**/*.css"',
+  'npx stylelint --suppress=color-no-hex src/a.css',
+  'npx stylelint --suppress-location /tmp/x.json "src/**/*.css"',
 ]);
 
 table('não atrapalha comandos comuns', 'pass', [
@@ -427,6 +430,7 @@ table('opções não escondem o script nem a troca de configuração', 'ask', [
   'yarn lint:baseline',
   'pnpm run lint:baseline',
   'npm run lint -- --suppress-all',
+  'npm run lint:css -- --suppress',
   'npm run lint -- --rule "no-console: off"',
   'npm run lint:ts -- -c /tmp/x.mjs',
   'npm run format:check -- --ignore-path /tmp/x',

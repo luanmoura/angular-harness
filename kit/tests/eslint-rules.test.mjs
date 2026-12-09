@@ -13,11 +13,12 @@ const PATHS = {
 };
 
 /** Mensagens que a regra dá para `file` importando `source`. */
-function lint(file, source, { options = { paths: PATHS, pathsBasePath: ROOT }, root = ROOT } = {}) {
+function lint(file, source, { options = { paths: PATHS, pathsBasePath: ROOT }, root = ROOT, features } = {}) {
   const found = [];
   const visitor = plugin.rules.boundaries.create({
     filename: resolve(root, file),
     cwd: root,
+    options: features ? [{ features }] : [],
     sourceCode: { parserServices: options ? { program: { getCompilerOptions: () => options } } : {} },
     report: ({ data }) => found.push(data.reason),
   });
@@ -66,4 +67,18 @@ test('vale em projects/ e apps/, e em pasta cujo caminho já contém /src/app/',
 
 test('sem informação de tipos, continua valendo para caminhos relativos', () => {
   assert.match(lint('src/app/core/x.ts', '../features/a/a', { options: null }).join(), /não pode depender/);
+});
+
+test('a pasta de features é a que o projeto declara', async (t) => {
+  const features = ['pages'];
+  await t.test('barra em pages/', () => {
+    assert.match(lint('src/app/pages/orders/page.ts', '../invoices/invoice-list', { features }).join(), /arquivos internos de outra/);
+    assert.match(lint('src/app/core/x.ts', '../pages/a/a', { features }).join(), /não pode depender de pages/);
+  });
+  await t.test('sem declarar, pages/ não é feature', () => {
+    assert.deepEqual(lint('src/app/pages/orders/page.ts', '../invoices/invoice-list'), []);
+  });
+  await t.test('duas pastas de features também não se misturam', () => {
+    assert.match(lint('src/app/pages/orders/page.ts', '../../features/orders/x', { features: ['pages', 'features'] }).join(), /arquivos internos de outra/);
+  });
 });

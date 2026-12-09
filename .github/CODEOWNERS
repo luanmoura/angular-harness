@@ -25,6 +25,8 @@ tsconfig*.json                          @frontend-leads
 /eslint/                                @frontend-leads
 eslint.config.*                         @frontend-leads
 eslint-suppressions.json                @frontend-leads
+stylelint-suppressions.json             @frontend-leads
+/harness.config.json                    @frontend-leads
 stylelint.config.*                      @frontend-leads
 .prettierrc*                            @frontend-leads
 .prettierignore                         @frontend-leads

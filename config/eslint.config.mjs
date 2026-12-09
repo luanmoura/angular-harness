@@ -6,6 +6,10 @@ import angular from 'angular-eslint';
 import { defineConfig } from 'eslint/config';
 import tseslint from 'typescript-eslint';
 import harness, { APP_SYNTAX, SPEC_SYNTAX, UI_SYNTAX } from './eslint/harness-rules.mjs';
+import { harnessConfig, typedProjects } from './scripts/lib/project.mjs';
+
+const { features } = harnessConfig(import.meta.dirname);
+const projects = typedProjects(import.meta.dirname);
 
 export default defineConfig(
   {
@@ -17,6 +21,7 @@ export default defineConfig(
       'playwright-report/**',
       'test-results/**',
       '**/src/gen/**',
+      '**/worker-configuration.d.ts', // gerado por wrangler types
       '.claude/worktrees/**',
       '**/*.{js,mjs,cjs}',
       '*.config.ts',
@@ -31,25 +36,11 @@ export default defineConfig(
       eslint.configs.recommended,
       tseslint.configs.strictTypeChecked,
       tseslint.configs.stylisticTypeChecked,
-      angular.configs.tsRecommended,
     ],
     languageOptions: {
       parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname },
     },
-    processor: angular.processInlineTemplates,
-    plugins: { harness },
     rules: {
-      '@angular-eslint/directive-selector': [
-        'error',
-        { type: 'attribute', prefix: ['app', 'ds'], style: 'camelCase' },
-      ],
-      '@angular-eslint/component-selector': [
-        'error',
-        { type: 'element', prefix: ['app', 'ds'], style: 'kebab-case' },
-      ],
-      '@angular-eslint/prefer-signals': 'error',
-      '@angular-eslint/prefer-output-emitter-ref': 'error',
-      '@angular-eslint/prefer-output-readonly': 'error',
       '@typescript-eslint/no-extraneous-class': ['error', { allowWithDecorator: true }],
       '@typescript-eslint/no-confusing-void-expression': ['error', { ignoreArrowShorthand: true }],
       '@typescript-eslint/restrict-template-expressions': ['error', { allowNumber: true }],
@@ -64,11 +55,41 @@ export default defineConfig(
       ],
     },
   },
+  // tsconfig.json sem references (projetos anteriores ao Angular 20): cada arquivo usa o projeto que o inclui.
+  ...(projects
+    ? [
+        {
+          files: ['{src,libs,projects,apps}/**/*.ts'],
+          languageOptions: { parserOptions: { projectService: false, project: projects } },
+        },
+      ]
+    : []),
+  // Só o código do app é Angular: worker/, e2e/ e supabase/ seguem apenas as regras de TypeScript acima.
+  {
+    files: ['{src,libs,projects,apps}/**/*.ts'],
+    extends: [angular.configs.tsRecommended],
+    processor: angular.processInlineTemplates,
+    rules: {
+      '@angular-eslint/directive-selector': [
+        'error',
+        { type: 'attribute', prefix: ['app', 'ds'], style: 'camelCase' },
+      ],
+      '@angular-eslint/component-selector': [
+        'error',
+        { type: 'element', prefix: ['app', 'ds'], style: 'kebab-case' },
+      ],
+      '@angular-eslint/prefer-signals': 'error',
+      '@angular-eslint/prefer-output-emitter-ref': 'error',
+      '@angular-eslint/prefer-output-readonly': 'error',
+    },
+  },
   {
     files: ['{src,libs,projects,apps}/**/*.ts'],
     ignores: ['**/src/app/legacy/**', '**/*.spec.ts'],
+    plugins: { harness },
     rules: {
-      'harness/boundaries': 'error',
+      'harness/boundaries': ['error', { features }],
+      'harness/timers': 'error',
       'no-restricted-syntax': ['error', ...APP_SYNTAX],
     },
   },
@@ -82,7 +103,7 @@ export default defineConfig(
     rules: { 'no-restricted-syntax': ['error', ...SPEC_SYNTAX] },
   },
   {
-    files: ['**/*.html'],
+    files: ['{src,libs,projects,apps}/**/*.html'],
     ignores: ['**/src/index.html'],
     extends: [angular.configs.templateRecommended, angular.configs.templateAccessibility],
     rules: {

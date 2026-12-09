@@ -14,5 +14,5 @@ paths:
    - **PR funcional:** mudança intencional de regra ou correção de `BUG?`, atualizando specs com motivo explícito.
 5. Migre uma fatia (um caso de uso) por PR usando Strangler Fig: crie seams no Router (`canMatch` + feature flag) ou via `*.legacy-adapter.ts` para isolar tipos antigos (o lint reprova qualquer outro import de `legacy/`), sem reescritas Big Bang.
 6. Controle valores voláteis (datas, relógio, aleatoriedade) com `vi.useFakeTimers()` + `vi.setSystemTime()` ou injeção de clock; nunca dependa de `Date.now()` real.
-7. Violação antiga do ESLint fica em `eslint-suppressions.json`. Ao corrigir uma, rode `npm run lint:prune`; nunca rode `lint:baseline` para fazer código novo passar.
+7. Violação antiga fica em `eslint-suppressions.json` e `stylelint-suppressions.json`. Ao corrigir uma do ESLint, rode `npm run lint:prune`; nunca rode `lint:baseline` para fazer código novo passar.
 8. Prefira migrações oficiais do Angular CLI (standalone, control flow, `inject()`, signal inputs) em PR mecânico separado antes de refatorações semânticas.

@@ -1,0 +1,48 @@
+{
+  "features": [
+    "features"
+  ],
+  "tokens": {
+    "color": [
+      "color-action-*",
+      "color-text-*",
+      "color-surface-*",
+      "color-border-*",
+      "color-feedback-*",
+      "button-*"
+    ],
+    "primitive": [
+      "color-blue-*",
+      "color-neutral-*",
+      "color-red-*",
+      "color-green-*"
+    ],
+    "space": [
+      "space-1",
+      "space-2",
+      "space-3",
+      "space-4",
+      "space-5",
+      "space-6",
+      "space-7",
+      "space-8"
+    ],
+    "radius": [
+      "radius-sm",
+      "radius-md",
+      "radius-lg",
+      "radius-full"
+    ],
+    "fontSize": [
+      "font-size-sm",
+      "font-size-md",
+      "font-size-lg",
+      "font-size-xl"
+    ]
+  },
+  "tokenFiles": [
+    "**/design-tokens/**/*.css",
+    "src/styles/tokens*.css"
+  ],
+  "rawColors": []
+}
