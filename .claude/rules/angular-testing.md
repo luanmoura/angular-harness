@@ -3,28 +3,28 @@ paths:
   - "{src,libs,projects,apps,e2e}/**/*.spec.ts"
 ---
 
-# Testes Angular, Acessibilidade e Anti-Reward-Hacking
+# Angular Tests, Accessibility and Anti-Reward-Hacking
 
-## Fluxo e execução
-- Em correção de bug: escreva primeiro o teste que reproduz o defeito, rode `npm run test:ci` e confirme que falha pelo motivo esperado (não por erro de setup) antes de editar código de produção.
-- Execute sempre em modo não-interativo (`npm run test:ci` ou `ng test --no-watch --no-progress`), nunca em watch mode.
+## Flow and execution
+- When fixing a bug: first write the test that reproduces the defect, run `npm run test:ci` and confirm it fails for the expected reason (not a setup error) before editing production code.
+- Always run non-interactively (`npm run test:ci` or `ng test --no-watch --no-progress`), never in watch mode.
 
-## Testes de componente (Vitest + Testing Library)
-- Priorize queries como o usuário interage: `getByRole` (com `{ name }`) → `getByLabelText` → `getByText` → `getByTestId` (último recurso). Evite seletores por classe CSS utilitária ou asserções sobre estado privado interno.
-- Atualize inputs com `fixture.componentRef.setInput(...)` e aguarde estabilidade com `await fixture.whenStable()` (evite depender de `fixture.detectChanges()` que mascara falhas de zoneless).
-- Teste a página pela rota (`RouterTestingHarness` com `HttpTestingController`), não instanciando a classe: é assim que o estado na URL é exercitado.
-- Em `<select>`, passe a opção por role (`selectOptions(combobox, getByRole('option', { name }))`): o texto renderizado pelo Angular tem espaços que a busca por string não ignora.
-- Controle tempo e datas com `vi.useFakeTimers()` + `vi.setSystemTime(...)` / `await vi.runAllTimersAsync()`, em vez de `fakeAsync`.
-- Todo componente novo cobre: caminho feliz, estado vazio, estado de erro e interação por teclado (Tab/Enter/Espaço/Esc via `userEvent`).
+## Component tests (Vitest + Testing Library)
+- Prefer queries that match how the user interacts: `getByRole` (with `{ name }`) → `getByLabelText` → `getByText` → `getByTestId` (last resort). Avoid selectors by utility CSS class or assertions on private internal state.
+- Update inputs with `fixture.componentRef.setInput(...)` and wait for stability with `await fixture.whenStable()` (avoid relying on `fixture.detectChanges()`, which masks zoneless failures).
+- Test the page through its route (`RouterTestingHarness` with `HttpTestingController`), not by instantiating the class: that is how URL state gets exercised.
+- In a `<select>`, pass the option by role (`selectOptions(combobox, getByRole('option', { name }))`): the text Angular renders has whitespace that a string lookup does not ignore.
+- Control time and dates with `vi.useFakeTimers()` + `vi.setSystemTime(...)` / `await vi.runAllTimersAsync()`, instead of `fakeAsync`.
+- Every new component covers: happy path, empty state, error state and keyboard interaction (Tab/Enter/Space/Esc via `userEvent`).
 
-## Acessibilidade (axe) e regressão visual (Playwright)
-- Em testes `axe-core`, analise cada estado interativo relevante (vazio, erro, modal/menu aberto), não apenas o carregamento inicial.
-- `disableRules` e `exclude` no `AxeBuilder` só são permitidos com comentário `// a11y-waiver: #<issue>`.
-- Nunca execute `--update-snapshots` (`-u`) nem amplie `maxDiffPixels`/`threshold` para fazer um teste visual passar; relate o diff para decisão humana.
+## Accessibility (axe) and visual regression (Playwright)
+- In `axe-core` tests, analyze every relevant interactive state (empty, error, modal/menu open), not just the initial load.
+- `disableRules` and `exclude` in `AxeBuilder` are only allowed with a `// a11y-waiver: #<issue>` comment.
+- Never run `--update-snapshots` (`-u`) nor widen `maxDiffPixels`/`threshold` to make a visual test pass; report the diff for a human to decide.
 
 ## Anti-reward-hacking
-- Nunca remova nem enfraqueça asserções existentes (`toBe(42)` trocado por `toBeTruthy()` ou `toBeGreaterThan(0)`, `expect` posto dentro de `if` ou de `try/catch`, caso retirado de `it.each`). O CI compara cada spec com a base e reprova; se a regra de negócio mudou mesmo, explique e deixe a label `assertions-approved` para o humano.
-- Componente, diretiva, pipe, adapter e função de `core/domain` novos têm spec ao lado (`x.ts` e `x.spec.ts`): sem ele, o CI reprova.
-- Não mude o valor esperado para acompanhar o código sem um requisito que o justifique.
-- Nunca deixe `it.skip`, `{ skip: true }`, `ctx.skip()`, `xit`, `fit`, `fdescribe`, `.only` ou mocks que apenas devolvem o valor esperado sem exercitar a lógica.
-- Todo teste novo precisa falhar se o comportamento testado for quebrado propositalmente.
+- Never remove or weaken existing assertions (`toBe(42)` swapped for `toBeTruthy()` or `toBeGreaterThan(0)`, `expect` moved inside an `if` or a `try/catch`, a case dropped from `it.each`). CI compares each spec with the base and rejects it; if the business rule really changed, explain it and leave the `assertions-approved` label to the human.
+- New components, directives, pipes, adapters and `core/domain` functions have a spec next to them (`x.ts` and `x.spec.ts`): without it, CI rejects the change.
+- Do not change the expected value to follow the code without a requirement that justifies it.
+- Never leave `it.skip`, `{ skip: true }`, `ctx.skip()`, `xit`, `fit`, `fdescribe`, `.only` or mocks that just return the expected value without exercising the logic.
+- Every new test must fail if the behavior under test is broken on purpose.

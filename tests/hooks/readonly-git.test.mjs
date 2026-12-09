@@ -56,7 +56,7 @@ test('the command pr-reviewer uses sees committed, uncommitted and new work', (t
   const agent = readFileSync(join(REPO_ROOT, '.claude/agents/pr-reviewer.md'), 'utf8');
   assert.match(agent, /git diff --merge-base main/);
   assert.match(agent, /git status --short --untracked-files=all/);
-  assert.match(agent, /NADA REVISADO/);
+  assert.match(agent, /NOTHING REVIEWED/);
 
   const dir = gitProject(t, { 'src/a.ts': 'a\n', 'src/b.ts': 'b\n' });
   git(dir, 'checkout', '-qb', 'feat');

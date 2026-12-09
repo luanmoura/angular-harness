@@ -1,28 +1,28 @@
 ---
 name: deliver-feature
-description: Entrega uma feature Angular de ponta a ponta seguindo spec aprovada, plano aprovado, implementação com testes, npm run verify e revisão isolada por subagente. Use apenas por invocação manual /deliver-feature com o id da spec.
-argument-hint: "[id-da-spec, ex.: 001-export-csv]"
+description: Delivers an Angular feature end to end, following an approved spec and an approved plan, with implementation and tests, npm run verify and an isolated subagent review. Use only through the manual /deliver-feature invocation with the spec id.
+argument-hint: "[spec-id, e.g. 001-export-csv]"
 disable-model-invocation: true
 allowed-tools: Read Grep Glob Edit Write Bash(npm run verify) Bash(npm run verify:fast) Bash(git status *) Bash(git diff *)
 ---
 
-# Entregar a feature: $ARGUMENTS
+# Deliver the feature: $ARGUMENTS
 
-Estado atual do repositório:
-- Branch e mudanças: !`git status --short --branch || true`
-- Specs existentes: !`ls docs/specs`
+Current repository state:
+- Branch and changes: !`git status --short --branch || true`
+- Existing specs: !`ls docs/specs`
 
-> Se a tarefa for um bug claro (< ~20 linhas) ou ajuste visual trivial, este fluxo é excessivo: informe o usuário e proponha teste de regressão vermelho → fix → `npm run verify`.
+> If the task is a clear bug (< ~20 lines) or a trivial visual tweak, this flow is too much: tell the user and propose a red regression test → fix → `npm run verify`.
 
-## Portas de saída (não avance para a etapa seguinte sem cumprir a anterior)
+## Exit gates (do not move to the next stage before meeting the previous one)
 
-1. **Spec aprovada:** leia `docs/specs/$ARGUMENTS*.md` e `docs/adr/README.md` (não leia toda a pasta `docs/`). Se não existir spec com `Status: aprovada`, PARE e use a skill `spec-and-adr`. Liste no máximo 5 ambiguidades e aguarde aprovação.
-2. **Plano (<= 15 linhas):** apresente os arquivos a criar/alterar, abordagem de estado (URL / `data-access/` / UI / `computed()`), riscos e testes previstos. Aguarde aprovação explícita antes de editar qualquer arquivo.
-3. **Implementação + testes:** implemente estritamente conforme a spec e os ADRs. Crie ao menos um teste por critério de aceite (usando queries por role/label, cobrindo estados vazio/erro e teclado quando houver UI). Não enfraqueça testes existentes, não use `it.skip`/`.only`, não adicione dependências npm e não toque em arquivos fora do plano.
-4. **Verify determinístico:** rode `npm run verify`. Se falhar, corrija a causa raiz e rode novamente até exit code `0`. Guarde o comando e as últimas 15 linhas da saída como evidência. Não chame revisores LLM com verify vermelho.
-5. **Revisão isolada (máximo 2 rodadas):**
-   - Acione o subagente `pr-reviewer` com: *"Revise as mudanças desta branch em relação a `main`, incluindo as não commitadas e os arquivos novos, contra `docs/specs/$ARGUMENTS*.md`. Arquivos alterados: <lista de `git status --short --untracked-files=all`>."*
-   - Se ele responder `NADA REVISADO`, a revisão não aconteceu: corrija o motivo e acione de novo. Não conta como rodada nem como aprovação.
-   - Se a feature alterou templates ou estilos, acione também o subagente `a11y-auditor` listando apenas os arquivos de UI alterados.
-   - Corrija todos os itens `CRÍTICO` e `IMPORTANTE` válidos e rode `npm run verify` novamente. Após 2 rodadas com achados abertos, pare e escale para o humano.
-6. **Entrega ao humano:** resuma em até 8 linhas: o que mudou, decisões tomadas, evidência do `npm run verify`, achados dispensados com justificativa e como validou teclado/UI. Se surgiu decisão arquitetural durável, rascunhe um ADR. **Não faça commit, push nem abra PR sem pedido explícito.**
+1. **Approved spec:** read `docs/specs/$ARGUMENTS*.md` and `docs/adr/README.md` (do not read the whole `docs/` folder). If there is no spec with `Status: approved`, STOP and use the `spec-and-adr` skill. List at most 5 ambiguities and wait for approval.
+2. **Plan (<= 15 lines):** present the files to create/change, the state approach (URL / `data-access/` / UI / `computed()`), risks and planned tests. Wait for explicit approval before editing any file.
+3. **Implementation + tests:** implement strictly according to the spec and the ADRs. Create at least one test per acceptance criterion (using queries by role/label, covering empty/error states and keyboard when there is UI). Do not weaken existing tests, do not use `it.skip`/`.only`, do not add npm dependencies and do not touch files outside the plan.
+4. **Deterministic verify:** run `npm run verify`. If it fails, fix the root cause and run it again until exit code `0`. Keep the command and the last 15 lines of output as evidence. Do not call LLM reviewers while verify is red.
+5. **Isolated review (at most 2 rounds):**
+   - Call the `pr-reviewer` subagent with: *"Review this branch's changes against `main`, including uncommitted ones and new files, against `docs/specs/$ARGUMENTS*.md`. Changed files: <list from `git status --short --untracked-files=all`>."*
+   - If it answers `NOTHING REVIEWED`, the review did not happen: fix the reason and call it again. It counts neither as a round nor as an approval.
+   - If the feature changed templates or styles, also call the `a11y-auditor` subagent listing only the changed UI files.
+   - Fix every valid `CRITICAL` and `IMPORTANT` item and run `npm run verify` again. After 2 rounds with open findings, stop and escalate to the human.
+6. **Hand-off to the human:** summarize in up to 8 lines: what changed, decisions made, evidence from `npm run verify`, findings dismissed with their justification and how you checked keyboard/UI. If a durable architectural decision came up, draft an ADR. **Do not commit, push or open a PR without an explicit request.**

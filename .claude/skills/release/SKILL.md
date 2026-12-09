@@ -1,22 +1,22 @@
 ---
 name: release
-description: Prepara um release do app Angular (verificação completa, bump de versão SemVer via Conventional Commits, atualização de CHANGELOG.md e preparo de tag). Só por invocação manual /release.
+description: Prepares a release of the Angular app (full verification, SemVer version bump from Conventional Commits, CHANGELOG.md update and tag preparation). Only through the manual /release invocation.
 disable-model-invocation: true
 allowed-tools: Read Grep Glob Edit Write Bash(npm run verify) Bash(git status *) Bash(git log *) Bash(git diff *)
 ---
 
-# Preparar Release
+# Prepare Release
 
-Estado atual:
-- Branch e working tree: !`git status --short --branch || true`
-- Última tag: !`git describe --tags --abbrev=0 2>/dev/null || echo "SEM TAG ANTERIOR"`
+Current state:
+- Branch and working tree: !`git status --short --branch || true`
+- Last tag: !`git describe --tags --abbrev=0 2>/dev/null || echo "NO PREVIOUS TAG"`
 
-## Procedimento
-1. **Pré-condições:** confirme que está na branch principal (`main`) e que `git status --short` está completamente limpo. Se não estiver, PARE e informe o usuário.
-2. **Gate completo:** rode `npm run verify` (incluindo `build:prod` com budgets). Só prossiga com exit code `0`.
-3. **SemVer por Conventional Commits:** inspecione `git log <ultima-tag>..HEAD --oneline`:
-   - `BREAKING CHANGE` ou `!:` → **MAJOR** (inclui remoção/renomeação de token ou alteração de contrato/contraste em Design System).
+## Procedure
+1. **Preconditions:** confirm you are on the main branch (`main`) and that `git status --short` is completely clean. If not, STOP and tell the user.
+2. **Full gate:** run `npm run verify` (including `build:prod` with budgets). Only continue with exit code `0`.
+3. **SemVer from Conventional Commits:** inspect `git log <last-tag>..HEAD --oneline`:
+   - `BREAKING CHANGE` or `!:` → **MAJOR** (includes removing/renaming a token or changing a Design System contract/contrast).
    - `feat:` → **MINOR**.
    - `fix:` → **PATCH**.
-4. **Atualizar artefatos:** proponha a nova versão e o trecho do `CHANGELOG.md` (uma linha por PR, apenas mudanças visíveis). Após aprovação do usuário, atualize `package.json` e `CHANGELOG.md`.
-5. **Tag e publicação:** **NÃO** crie tag nem dê `git push` automaticamente; apresente os comandos exatos (`git commit`, `git tag v<versão>`, `git push origin main --follow-tags`) e aguarde confirmação explícita do usuário. O CI publica; nunca publique da máquina local.
+4. **Update artifacts:** propose the new version and the `CHANGELOG.md` entry (one line per PR, visible changes only). After the user approves, update `package.json` and `CHANGELOG.md`.
+5. **Tag and publish:** do **NOT** create a tag or `git push` automatically; present the exact commands (`git commit`, `git tag v<version>`, `git push origin main --follow-tags`) and wait for the user's explicit confirmation. CI publishes; never publish from the local machine.

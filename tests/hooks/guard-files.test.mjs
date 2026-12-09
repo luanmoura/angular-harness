@@ -180,8 +180,8 @@ test('axe: an exception needs a waiver on the same line or in the comment right 
   const root = tempProject(t, { 'e2e/a11y.spec.ts': from + '\nexpect(r).toEqual([]);\n' });
   const run = (to) => edit('e2e/a11y.spec.ts', from, to, root);
   await t.test('no waiver', () => assert.equal(run(bypass), 'ask'));
-  await t.test('linha acima', () => assert.equal(run('// a11y-waiver: #412\n' + bypass), 'pass'));
-  await t.test('mesma linha', () => assert.equal(run(bypass + ' // a11y-waiver: #412'), 'pass'));
+  await t.test('line above', () => assert.equal(run('// a11y-waiver: #412\n' + bypass), 'pass'));
+  await t.test('same line', () => assert.equal(run(bypass + ' // a11y-waiver: #412'), 'pass'));
   await t.test('a distant waiver does not count', () => {
     assert.equal(run('// a11y-waiver: #412\nconst z = 1;\n' + bypass), 'ask');
   });

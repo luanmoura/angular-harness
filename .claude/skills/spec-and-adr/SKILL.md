@@ -1,35 +1,35 @@
 ---
 name: spec-and-adr
-description: Cria uma spec de 1 página com critérios de aceite executáveis e, quando houver decisão arquitetural durável, um ADR no formato Nygard. Use quando a feature for ambígua, tiver casos de borda ou alterar padrão de arquitetura, estado, contrato ou biblioteca. Não use para bug claro, ajuste visual ou refactor mecânico.
-when_to_use: Pedidos como "especifique", "escreva a spec", "planeje a feature", "documente a decisão", "crie um ADR" ou features com regras de negócio, limites de volume, segurança ou contratos de API.
-argument-hint: "[descrição da feature ou decisão]"
+description: Creates a 1-page spec with executable acceptance criteria and, when there is a durable architectural decision, a Nygard-style ADR. Use when the feature is ambiguous, has edge cases or changes an architecture, state, contract or library pattern. Do not use for a clear bug, a visual tweak or a mechanical refactor.
+when_to_use: Requests such as "specify", "write the spec", "plan the feature", "document the decision", "create an ADR", or features with business rules, volume limits, security or API contracts.
+argument-hint: "[description of the feature or decision]"
 ---
 
-# Spec e ADR para: $ARGUMENTS
+# Spec and ADR for: $ARGUMENTS
 
-## 1. Triagem (responda antes de criar arquivos)
-- Bug reproduzível com causa conhecida (< ~20 linhas), ajuste visual/copy ou refactor mecânico?
-  → **Não crie spec.** Diga isso, proponha o teste de regressão vermelho → fix → `npm run verify` e pare.
-- Feature pequena e óbvia (ex.: novo campo simples em formulário)?
-  → Escreva uma mini-spec de 5 linhas direto no chat; não crie arquivo.
-- Feature ambígua, com regras de negócio, casos de borda ou risco? → **Spec de 1 página.**
-- Decisão difícil de reverter (estado, biblioteca, transporte, estrutura de pastas, contrato)? → **ADR** (além da spec, se houver feature).
+## 1. Triage (answer before creating files)
+- A reproducible bug with a known cause (< ~20 lines), a visual/copy tweak or a mechanical refactor?
+  → **Do not create a spec.** Say so, propose a red regression test → fix → `npm run verify` and stop.
+- A small, obvious feature (e.g. a new simple form field)?
+  → Write a 5-line mini-spec right in the chat; do not create a file.
+- An ambiguous feature, with business rules, edge cases or risk? → **1-page spec.**
+- A decision that is hard to reverse (state, library, transport, folder structure, contract)? → **ADR** (on top of the spec, if there is a feature).
 
-## 2. Contexto mínimo
-Leia `docs/adr/README.md` e apenas os arquivos diretamente relacionados. Não leia toda a pasta `docs/`.
+## 2. Minimal context
+Read `docs/adr/README.md` and only the directly related files. Do not read the whole `docs/` folder.
 
-## 3. Entrevista rápida
-Faça até **5 perguntas de múltipla escolha** apenas sobre o que o código não responde:
-- Dono de cada estado (URL, server state, UI state) e comportamento no F5/link.
-- Limites de volume, performance, paginação ou concorrência.
-- Segurança, permissões, PII e formatos/encoding (ex.: datas UTC ISO-8601).
-- Acessibilidade/teclado e o que fica explicitamente **fora de escopo**.
+## 3. Quick interview
+Ask up to **5 multiple-choice questions**, only about what the code does not answer:
+- The owner of each piece of state (URL, server state, UI state) and the behavior on F5/link.
+- Volume, performance, pagination or concurrency limits.
+- Security, permissions, PII and formats/encoding (e.g. UTC ISO-8601 dates).
+- Accessibility/keyboard and what is explicitly **out of scope**.
 
-Aguarde as respostas antes de escrever os documentos.
+Wait for the answers before writing the documents.
 
-## 4. Escrever os artefatos
-- **Spec (`docs/specs/NNN-slug.md`, próximo número livre, <= 1 página):** use `docs/specs/TEMPLATE.md`. Cada critério de aceite precisa de um comando ou teste verificável associado.
-- **ADR (`docs/adr/NNNN-slug.md`, formato Nygard, 1–2 páginas):** use `docs/adr/0001-template.md`. Inclua alternativas descartadas, **consequências negativas obrigatórias** e gatilho de reabertura. Atualize `docs/adr/README.md` (1 linha por ADR). Nunca reescreva um ADR aceito.
+## 4. Write the artifacts
+- **Spec (`docs/specs/NNN-slug.md`, next free number, <= 1 page):** use `docs/specs/TEMPLATE.md`. Each acceptance criterion needs an associated command or verifiable test.
+- **ADR (`docs/adr/NNNN-slug.md`, Nygard format, 1–2 pages):** use `docs/adr/0001-template.md`. Include discarded alternatives, **required negative consequences** and a trigger for reopening. Update `docs/adr/README.md` (1 line per ADR). Never rewrite an accepted ADR.
 
-## 5. Parar
-Liste quaisquer ambiguidades restantes e peça aprovação explícita (`Status: aprovada` / `aceito`). **Não implemente código nesta etapa.**
+## 5. Stop
+List any remaining ambiguities and ask for explicit approval (`Status: approved` / `accepted`). **Do not implement code at this stage.**
