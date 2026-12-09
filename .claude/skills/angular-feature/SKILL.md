@@ -1,35 +1,35 @@
 ---
 name: angular-feature
-description: Cria uma feature Angular completa (data-access com httpResource e adapter DTO-domínio, componentes ui só com input/output, página com estado na URL, rota lazy e specs por role). Use ao criar nova tela, página, feature ou rota em src/app/features/.
-argument-hint: "[nome-da-feature-em-kebab-case]"
+description: Creates a complete Angular feature (data-access with httpResource and a DTO-to-domain adapter, ui components with input/output only, a page with state in the URL, a lazy route and specs by role). Use when creating a new screen, page, feature or route in src/app/features/.
+argument-hint: "[feature-name-in-kebab-case]"
 ---
 
-# Criar feature Angular: $ARGUMENTS
+# Create Angular feature: $ARGUMENTS
 
-## Antes de criar arquivos
-1. Confirme que `src/app/features/$ARGUMENTS/` não existe. Se existir, pare e pergunte se é para estender.
-2. Leia uma feature existente em `src/app/features/`, se houver, e `docs/adr/README.md`. O padrão do projeto vence este texto.
-3. Leia [naming.md](naming.md): árvore, nomes e fronteiras.
+## Before creating files
+1. Confirm that `src/app/features/$ARGUMENTS/` does not exist. If it does, stop and ask whether to extend it.
+2. Read an existing feature in `src/app/features/`, if there is one, and `docs/adr/README.md`. The project's pattern wins over this text.
+3. Read [naming.md](naming.md): tree, names and boundaries.
 
-## Passos
+## Steps
 1. **`data-access/`**
-   - `*.model.ts`: tipos de domínio e funções que convertem query param em valor válido ou `undefined`.
-   - `*.adapter.ts`: função pura DTO → domínio. Datas em UTC ISO-8601; valor desconhecido lança erro, não vira padrão silencioso.
-   - `*.api.ts`: classe com `@Service()` que devolve `httpResource()` com `parse` chamando o adapter. Para escrita, `HttpClient`.
+   - `*.model.ts`: domain types and functions that turn a query param into a valid value or `undefined`.
+   - `*.adapter.ts`: pure DTO → domain function. Dates in UTC ISO-8601; an unknown value throws, it does not become a silent default.
+   - `*.api.ts`: a class with `@Service()` that returns `httpResource()` with `parse` calling the adapter. For writes, `HttpClient`.
 2. **`ui/`**
-   - `input()`, `output()` e `computed()`; nenhum service.
-   - `@if`, `@for` com `track` por id e `@empty`; `<button type="button">`, `<table>`, `<dialog>`.
-   - Só tokens semânticos no CSS.
-3. **Página**
-   - Filtro, ordenação, página e aba chegam por `input()` com `transform`, via `withComponentInputBinding()`. Query param é entrada do usuário: valide.
-   - Gravação só por `router.navigate([], { queryParams, queryParamsHandling: 'merge' })`; `null` remove o parâmetro.
-   - Cubra carregando (`role="status"`), vazio e erro (`role="alert"`, com ação de tentar de novo).
-4. **Rota lazy:** exporte as rotas em `$ARGUMENTS.routes.ts` e registre com `loadChildren` em `src/app/app.routes.ts`. Inclua o caminho em `ROUTES`, em `e2e/a11y.spec.ts`.
-5. **Testes**
-   - Adapter: caso normal, borda e valor desconhecido.
-   - `ui/`: por role e nome acessível, com ao menos uma interação só de teclado.
-   - Página: pela rota, com `RouterTestingHarness` e `HttpTestingController`. Verifique a leitura da URL, a gravação nela, um parâmetro inválido e o erro da API.
-6. **Verificação:** `npm run verify` até exit code `0`.
+   - `input()`, `output()` and `computed()`; no services.
+   - `@if`, `@for` with `track` by id and `@empty`; `<button type="button">`, `<table>`, `<dialog>`.
+   - Only semantic tokens in CSS.
+3. **Page**
+   - Filter, sort, page and tab arrive through `input()` with `transform`, via `withComponentInputBinding()`. A query param is user input: validate it.
+   - Write only through `router.navigate([], { queryParams, queryParamsHandling: 'merge' })`; `null` removes the parameter.
+   - Cover loading (`role="status"`), empty and error (`role="alert"`, with a retry action).
+4. **Lazy route:** export the routes in `$ARGUMENTS.routes.ts` and register them with `loadChildren` in `src/app/app.routes.ts`. Add the path to `ROUTES` in `e2e/a11y.spec.ts`.
+5. **Tests**
+   - Adapter: normal case, edge case and unknown value.
+   - `ui/`: by role and accessible name, with at least one keyboard-only interaction.
+   - Page: through the route, with `RouterTestingHarness` and `HttpTestingController`. Check reading from the URL, writing to it, an invalid parameter and the API error.
+6. **Verification:** `npm run verify` until exit code `0`.
 
-## Saída esperada
-Arquivos criados e alterados, e as últimas 10 linhas do `npm run verify`.
+## Expected output
+Files created and changed, and the last 10 lines of `npm run verify`.

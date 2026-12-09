@@ -5,30 +5,30 @@ paths:
   - "libs/ui/**/*"
 ---
 
-# UI, Acessibilidade (WCAG 2.2 AA) e Design System
+# UI, Accessibility (WCAG 2.2 AA) and Design System
 
 ## Design tokens
-- Cores, espaçamentos, raios e tipografia apenas via tokens semânticos: `var(--color-*)`, `var(--space-1..8)`, `var(--radius-*)`, `var(--font-size-*)`. Se `harness.config.json` declara outros nomes, valem os dele.
-- Nunca use valores crus (`#hex`, `rgb()`, `hsl()`, `oklch()`, nomes de cor como `white`, nem `px` solto em margens/paddings/raios) nem tokens primitivos (`--color-blue-600`) em componentes.
-- Faltou um token semântico? Não invente valor: proponha o token em `tokens/` descrevendo o papel.
-- Mantenha estilos em `styleUrl` (`.css`/`.scss`): o Stylelint não enxerga `styles` inline nem `style="..."` no template.
+- Colors, spacing, radii and typography only through semantic tokens: `var(--color-*)`, `var(--space-1..8)`, `var(--radius-*)`, `var(--font-size-*)`. If `harness.config.json` declares other names, those apply.
+- Never use raw values (`#hex`, `rgb()`, `hsl()`, `oklch()`, color names such as `white`, or bare `px` in margins/paddings/radii) nor primitive tokens (`--color-blue-600`) in components.
+- Missing a semantic token? Do not invent a value: propose the token in `tokens/`, describing its role.
+- Keep styles in `styleUrl` (`.css`/`.scss`): Stylelint does not see inline `styles` nor `style="..."` in the template.
 
-## HTML nativo, primitivos e teclado
-- Ação do usuário = `<button type="button">`; navegação = `<a href>`. Nunca `<div (click)>`, `<span (click)>` nem `role="button"` em `div`.
-- Modais = `<dialog>` com `showModal()` (sincronizando estado no evento `(close)`) ou `ds-dialog` / CDK Dialog. Em confirmações destrutivas, foco inicial na ação menos destrutiva; Esc fecha e devolve o foco ao gatilho.
-- Padrões compostos (tabs, menu, combobox, listbox, tooltip): use `ds-*` de `libs/ui/`, `@angular/cdk` ou `@angular/aria`. Nunca reimplemente focus trap nem roving tabindex à mão.
-- Prefira componentes `ds-*` existentes antes de criar novos; não exponha `class`/`style` como API de customização.
+## Native HTML, primitives and keyboard
+- User action = `<button type="button">`; navigation = `<a href>`. Never `<div (click)>`, `<span (click)>` nor `role="button"` on a `div`.
+- Modals = `<dialog>` with `showModal()` (syncing state on the `(close)` event) or `ds-dialog` / CDK Dialog. In destructive confirmations, initial focus goes to the least destructive action; Esc closes and returns focus to the trigger.
+- Composite patterns (tabs, menu, combobox, listbox, tooltip): use `ds-*` from `libs/ui/`, `@angular/cdk` or `@angular/aria`. Never reimplement a focus trap or roving tabindex by hand.
+- Prefer existing `ds-*` components before creating new ones; do not expose `class`/`style` as a customization API.
 
-## Templates, estados e acessibilidade
-- Templates novos usam control flow nativo (`@if`, `@for` com `track` por id único e `@empty`, `@switch`). Nunca `*ngIf`/`*ngFor`.
-- Use bindings nativos `[class.ativo]="cond()"` e `[style.width]="..."` em vez de `ngClass` / `ngStyle`.
-- Prefira `NgOptimizedImage` (`ngSrc`) para imagens estáticas. Toda `<img>` tem `alt` (`alt=""` se decorativa).
-- Toda tela/componente cobre todos os estados: padrão, `hover`, `active`, `:focus-visible`, `disabled`, `loading`, vazio (`@empty`) e erro.
-- Nunca remova foco (`outline: none` sem substituto); use `:focus-visible` com anel >= 2px e contraste >= 3:1 nos temas claro e escuro, e alvos interativos >= 24×24px.
-- Não chame métodos pesados no template (use `computed()`). Nunca use `@defer` em conteúdo visível acima da dobra (LCP/CLS).
-- Todo campo de formulário tem `<label>` associado (placeholder não é label); botão só com ícone tem nome acessível.
-- Prefira `{{ }}` a `[innerHTML]`; nunca use `bypassSecurityTrust*` sem justificativa de segurança e origem controlada.
+## Templates, states and accessibility
+- New templates use native control flow (`@if`, `@for` with `track` by unique id and `@empty`, `@switch`). Never `*ngIf`/`*ngFor`.
+- Use native bindings `[class.active]="cond()"` and `[style.width]="..."` instead of `ngClass` / `ngStyle`.
+- Prefer `NgOptimizedImage` (`ngSrc`) for static images. Every `<img>` has an `alt` (`alt=""` if decorative).
+- Every screen/component covers every state: default, `hover`, `active`, `:focus-visible`, `disabled`, `loading`, empty (`@empty`) and error.
+- Never remove focus (`outline: none` without a replacement); use `:focus-visible` with a ring >= 2px and contrast >= 3:1 in light and dark themes, and interactive targets >= 24×24px.
+- Do not call heavy methods in the template (use `computed()`). Never use `@defer` on content visible above the fold (LCP/CLS).
+- Every form field has an associated `<label>` (a placeholder is not a label); an icon-only button has an accessible name.
+- Prefer `{{ }}` to `[innerHTML]`; never use `bypassSecurityTrust*` without a security justification and a controlled origin.
 
-## Verificação
-- Antes de concluir: `npm run verify:fast` (ESLint de template + Stylelint + testes) e descreva no resumo/PR como validou a navegação só por teclado.
-- Se o lint falhar, corrija o código; nunca altere `stylelint.config.*`, `eslint.config.*`, budgets ou snapshots.
+## Verification
+- Before finishing: `npm run verify:fast` (template ESLint + Stylelint + tests), and describe in the summary/PR how you checked keyboard-only navigation.
+- If lint fails, fix the code; never change `stylelint.config.*`, `eslint.config.*`, budgets or snapshots.

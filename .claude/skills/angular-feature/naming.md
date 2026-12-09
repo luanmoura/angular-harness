@@ -1,39 +1,39 @@
-# Estrutura e nomes de uma feature
+# Structure and names of a feature
 
-Os nomes seguem o que o Angular CLI 22 gera: sem sufixo `.component` ou `.service` no arquivo nem na classe.
+Names follow what Angular CLI 22 generates: no `.component` or `.service` suffix in the file or the class.
 
-## Árvore padrão
+## Default tree
 ```text
 src/app/features/invoices/
   invoices.routes.ts          export const invoicesRoutes: Routes
-  invoice-list.ts             class InvoiceList (página: lê a URL, liga data-access e ui)
+  invoice-list.ts             class InvoiceList (page: reads the URL, wires data-access and ui)
   invoice-list.html
   invoice-list.css
-  invoice-list.spec.ts        testes pela rota, com HttpTestingController
-  public-api.ts               só se outra feature precisar de algo daqui
+  invoice-list.spec.ts        tests through the route, with HttpTestingController
+  public-api.ts               only if another feature needs something from here
   ui/
-    invoice-table.ts          class InvoiceTable (input() e output(), sem services)
+    invoice-table.ts          class InvoiceTable (input() and output(), no services)
     invoice-table.html
     invoice-table.css
     invoice-table.spec.ts
   data-access/
-    invoice.model.ts          tipos de domínio e conversores de query param
-    invoices.adapter.ts       função pura DTO -> domínio
+    invoice.model.ts          domain types and query param converters
+    invoices.adapter.ts       pure DTO -> domain function
     invoices.adapter.spec.ts
-    invoices.api.ts           class InvoicesApi (@Service, único arquivo com HTTP)
+    invoices.api.ts           class InvoicesApi (@Service, the only file with HTTP)
 ```
-Template pequeno pode ficar inline no `.ts`. Regra de negócio pura vai para `src/app/core/domain/`, onde há teste de mutação.
+A small template may stay inline in the `.ts`. Pure business rules go to `src/app/core/domain/`, where there is mutation testing.
 
-## Fronteiras (a regra de lint `harness/boundaries` reprova o contrário)
-| De | Pode importar |
+## Boundaries (the `harness/boundaries` lint rule rejects anything else)
+| From | May import |
 |---|---|
-| página | `ui/`, `data-access/`, `core/`, `shared/` |
-| `ui/` | `*.model.ts` da própria feature, `core/domain/`, `shared/`, `libs/ui/` |
+| page | `ui/`, `data-access/`, `core/`, `shared/` |
+| `ui/` | its own feature's `*.model.ts`, `core/domain/`, `shared/`, `libs/ui/` |
 | `data-access/` | `core/` |
-| outra feature | somente `public-api.ts` |
-| `core/`, `shared/` | nunca `features/` |
+| another feature | only `public-api.ts` |
+| `core/`, `shared/` | never `features/` |
 
-## Nomes
-- Seletor em kebab-case com o prefixo do `eslint.config.mjs` (`app-invoice-table`, `ds-button`).
-- Handler pela ação de domínio (`payInvoice`, `filterByStatus`), nunca pelo evento (`onClick`).
-- Datas em modelos e payloads são `string` UTC ISO-8601, nunca `Date`.
+## Names
+- Selector in kebab-case with the prefix from `eslint.config.mjs` (`app-invoice-table`, `ds-button`).
+- Handler named by the domain action (`payInvoice`, `filterByStatus`), never by the event (`onClick`).
+- Dates in models and payloads are UTC ISO-8601 `string`s, never `Date`.
