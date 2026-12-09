@@ -195,3 +195,15 @@ test('tsconfig: adds what is missing, keeps what the project decided and preserv
   assert.equal(ts.angularCompilerOptions.extendedDiagnostics.defaultCategory, 'error');
   assert.equal(ts.references.length, 2);
 });
+
+test('a reworded comment in .gitattributes is not appended again; a new rule is', (t) => {
+  const { app, kit } = installed(t);
+  const template = read(kit, 'config/gitattributes');
+  writeFileSync(join(kit, 'config/gitattributes'), template.replace(/^#.*$/m, '# Angular Harness: comment reworded in a later kit version'));
+  assert.doesNotMatch(install(kit, app).stdout, /MERGE +\.gitattributes/);
+
+  append(kit, 'config/gitattributes', '*.webp binary\n');
+  const run = install(kit, app, '--apply');
+  assert.match(run.stdout, /MERGE +\.gitattributes/);
+  assert.match(read(app, '.gitattributes'), /^\*\.webp binary$/m);
+});
