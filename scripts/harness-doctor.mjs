@@ -243,11 +243,13 @@ function checkProject() {
   if (!has('package.json')) return record('WARN', 'projeto', 'Sem package.json na raiz.', 'Rode na raiz de um app Angular com o harness instalado.');
   if (has('tsconfig.json')) {
     const { compilerOptions: ts = {}, angularCompilerOptions: ng = {} } = readJsonc(at('tsconfig.json'));
+    // Desligada de propósito é decisão do projeto (docs/adoption.md); ausente é instalação incompleta.
+    const required = (options, name) => (options[name] === false ? `${name} desligado.` : !options[name] && `${name} ausente.`);
     report('tsconfig', 'TypeScript e templates em modo estrito.', [
       ts.strict === false && 'strict desligado.',
-      !ts.noUncheckedIndexedAccess && 'noUncheckedIndexedAccess ausente.',
+      required(ts, 'noUncheckedIndexedAccess'),
       ng.strictTemplates === false && 'strictTemplates desligado.',
-      !ng.strictStandalone && 'strictStandalone ausente.',
+      required(ng, 'strictStandalone'),
       ng.extendedDiagnostics?.defaultCategory !== 'error' && 'extendedDiagnostics.defaultCategory não é "error".',
     ].filter(Boolean), '', 'WARN');
   }

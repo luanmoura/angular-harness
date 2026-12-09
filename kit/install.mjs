@@ -128,7 +128,11 @@ const rootFiles = readdirSync(TARGET);
 for (const [from, to, rivals, rivalKind = 'CONFLITO'] of TEMPLATES) {
   const rival = rivals && rootFiles.find((name) => rivals.test(name) && name !== to);
   if (rival) {
-    const note = rival + ' já configura esta ferramenta; ' + to + ' não foi criado. Compare com ' + from + '.';
+    let note = rival + ' já configura esta ferramenta; ' + to + ' não foi criado. Compare com ' + from + '.';
+    // Sem endOfLine, o Prettier exige LF e o format:check reprova todo arquivo que o Git do Windows trouxe com CRLF.
+    if (to === '.prettierrc.json' && !/endOfLine/.test(readFileSync(join(TARGET, rival), 'utf8'))) {
+      note += ' Ele não define endOfLine: acrescente "endOfLine": "auto", senão o format falha em checkout com CRLF.';
+    }
     const version = isFile(from) ? hashFile(join(KIT, from)) : VERSION;
     if (rivalKind === 'NOTA') plan.push({ kind: 'NOTA', text: note });
     else if (decide('rivals', to, rival, version) === 'conflict') conflict(note);

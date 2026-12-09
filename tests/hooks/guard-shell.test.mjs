@@ -328,6 +328,24 @@ table('pede aprovação para toda escrita no GitHub', 'ask', [
   'gh api graphql -f query=x',
 ]);
 
+table('gh api: método repetido ou colado em outras opções não passa por leitura', 'ask', [
+  'gh api -X GET -X DELETE repos/o/r/branches/main/protection',
+  'gh api --method GET --method=DELETE repos/o/r',
+  'gh api -XGET -XDELETE repos/o/r',
+  'gh api -X DELETE -X GET repos/o/r',
+  'gh api -iX DELETE repos/o/r',
+  'gh api -iXDELETE repos/o/r',
+]);
+
+table('gh api com GET explícito continua livre', 'pass', [
+  'gh api -X GET repos/o/r/pulls/1',
+  'gh api --method=get repos/o/r',
+  'gh api -XGET repos/o/r',
+  'gh api -X GET -X GET repos/o/r',
+  'gh api -iX GET repos/o/r',
+  'gh api -X GET search/issues -f q=x',
+]);
+
 table('leitura no GitHub continua livre', 'pass', [
   'gh pr view 1',
   'gh pr list --label assertions-approved',
@@ -438,6 +456,26 @@ table('opções não escondem o script nem a troca de configuração', 'ask', [
 ]);
 
 table('opções comuns dos scripts de lint continuam livres', 'pass', ['npm run lint -- --fix', 'npm run lint', 'npm run format', 'pnpm lint', 'npm run test:ci -- -c x']);
+
+table('nega alterar core.hooksPath por git config, em qualquer forma de escrita', 'deny', [
+  'git config core.hooksPath ""',
+  'git config --local core.hooksPath x',
+  'git config set core.hooksPath x',
+  'git config --unset core.hooksPath',
+  'git config --unset-all core.hooksPath',
+  'git config unset core.hooksPath',
+  'git config --add core.hooksPath x',
+  'git config --replace-all core.hooksPath x',
+  'git config --get --unset core.hooksPath',
+]);
+
+table('ler core.hooksPath continua livre', 'pass', [
+  'git config core.hooksPath',
+  'git config --local core.hooksPath',
+  'git config --get core.hooksPath',
+  'git config get core.hooksPath',
+  'git config --show-origin --get core.hooksPath',
+]);
 
 table('nega desligar hooks do Git por configuração indireta', 'deny', [
   'git --config-env=core.hooksPath=X commit -m x',

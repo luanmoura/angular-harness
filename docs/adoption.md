@@ -15,10 +15,11 @@ Passos que dependem de pessoas ou de configuração no GitHub. O que é arquivo 
 
    Cada lista substitui a do kit inteira. Chave ou valor desconhecido é erro.
 3. `npm run verify`. Em um app existente haverá violações antigas:
+   - **TypeScript primeiro:** não há baseline. Se `strict` ou outra opção estiver desligada no `tsconfig.json`, o instalador mantém a escolha do projeto e a lista como `CONFLITO`. A que estiver ausente é ligada. Se `noUncheckedIndexedAccess` trouxer erros demais, que também param os testes e o build, grave `false` no `tsconfig.json`: o instalador respeita e o doctor lembra. Decida antes da baseline do lint: o ESLint usa os tipos, e mudar o `tsconfig.json` depois faz surgir violações que ela não cobre. Ligue uma opção por vez, em PRs próprios.
+   - **Antes da baseline, corrija o que é mecânico**, em um commit próprio: `npx stylelint --fix "src/**/*.{css,scss}"` resolve notação de cor, de media query e aspas, que costumam ser a maior parte das violações de CSS. Revise o diff: nada de comportamento muda, mas é o CSS do app inteiro.
    - **ESLint e Stylelint:** `npm run lint:baseline` grava as violações atuais em `eslint-suppressions.json` e `stylelint-suppressions.json`, e só as novas passam a reprovar. Versione os dois. Aumentá-los exige aprovação do `CODEOWNERS`.
      - Ao corrigir uma violação do ESLint, rode `npm run lint:prune`: enquanto a baseline tiver sobra, o lint reprova, então ela só encolhe.
      - O Stylelint não reprova a sobra. Ao corrigir uma violação de CSS, diminua a contagem no arquivo; senão outra igual pode voltar no lugar dela.
-   - **TypeScript:** não há baseline. Se `strict` ou outra opção estiver desligada no `tsconfig.json`, o instalador mantém a escolha do projeto e a lista como `CONFLITO`. A que estiver ausente é ligada. Se `noUncheckedIndexedAccess` trouxer erros demais, que também param os testes e o build, grave `false` no `tsconfig.json`: o instalador respeita e o doctor lembra. Ligue uma opção por vez, em PRs próprios.
    - **Budgets:** os do projeto ficam, e a diferença aparece como `CONFLITO`. O doctor avisa quando o limite passa do padrão do Angular CLI.
    - **Workflows:** um `ci.yml` que já existe também fica. Mescle à mão os jobs do kit, sem perder o deploy do projeto. `npm run test:hooks` confere todos os workflows: actions por SHA, checkout sem credencial e `merge_group`.
    - **Arquitetura:** código que não será migrado agora vai para `src/app/legacy/`, onde essas regras não se aplicam.

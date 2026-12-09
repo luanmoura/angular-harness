@@ -88,6 +88,18 @@ test('arquivo do kit apagado de propósito não volta', (t) => {
   assert.match(run.stdout, /MANTIDO +\.github\/workflows\/agent-task\.yml.*removido/);
 });
 
+test('Prettier do projeto sem endOfLine: o aviso diz que o format falha em checkout CRLF', async (t) => {
+  await t.test('sem endOfLine, a nota pede "auto"', () => {
+    const { first } = installed(t, { '.prettierrc': '{ "singleQuote": true }\n' });
+    assert.match(first.stdout, /NOTA +\.prettierrc já configura esta ferramenta.*endOfLine.*auto/);
+  });
+  await t.test('com endOfLine, a nota fica só no "compare"', () => {
+    const { first } = installed(t, { '.prettierrc': '{ "singleQuote": true, "endOfLine": "lf" }\n' });
+    assert.match(first.stdout, /NOTA +\.prettierrc já configura/);
+    assert.doesNotMatch(first.stdout, /endOfLine/);
+  });
+});
+
 test('arquivo que saiu do kit é avisado, não apagado', (t) => {
   const { app, kit } = installed(t);
   rmSync(join(kit, 'scripts/ds-metrics.mjs'));

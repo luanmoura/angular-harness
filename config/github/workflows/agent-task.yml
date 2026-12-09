@@ -46,6 +46,8 @@ jobs:
         run: |
           mkdir -p .agent-task
           jq -r '"# " + .issue.title + "\n\n" + (.issue.body // "")' "$GITHUB_EVENT_PATH" > .agent-task/issue.md
+      # O agente pode alterar .git/config, e o patch é gerado fora do sandbox: guarda o .git como o checkout deixou.
+      - run: cp -a .git "$RUNNER_TEMP/git"
       - name: Executar o agente
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
@@ -76,8 +78,11 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/result"
           [ ! -f "$RUNNER_TEMP/resumo.md" ] || mv "$RUNNER_TEMP/resumo.md" "$RUNNER_TEMP/result/"
-          git add --all
-          git diff --cached --binary HEAD > "$RUNNER_TEMP/result/agent.patch"
+          # Fora do sandbox, um fsmonitor, filtro ou diff externo plantado pelo agente executaria aqui. Usa o .git
+          # guardado antes dele, sem config global nem do sistema; sem a definição, o filtro de .gitattributes não roda.
+          export GIT_DIR="$RUNNER_TEMP/git" GIT_WORK_TREE="$PWD" GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
+          git -c core.fsmonitor=false add --all
+          git -c core.fsmonitor=false diff --cached --binary --no-ext-diff --no-textconv HEAD > "$RUNNER_TEMP/result/agent.patch"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

@@ -79,6 +79,8 @@ function describe(path, folders) {
   const [area, feature, layer] = parts;
   const file = parts.at(-1).replace(/\.ts$/, '');
   if (!folders.includes(area)) return { area: parts.length > 1 ? area : 'app', domain: area === 'core' && feature === 'domain', file };
+  // Layout plano (features/orders.ts): os arquivos soltos na raiz da pasta formam uma feature só.
+  if (parts.length === 2) return { area: 'features', folder: area, feature: area, layer: 'page', file };
   return { area: 'features', folder: area, feature: area + '/' + feature, layer: parts.length > 3 ? layer : 'page', file };
 }
 

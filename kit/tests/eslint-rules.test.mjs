@@ -82,3 +82,17 @@ test('a pasta de features é a que o projeto declara', async (t) => {
     assert.match(lint('src/app/pages/orders/page.ts', '../../features/orders/x', { features: ['pages', 'features'] }).join(), /arquivos internos de outra/);
   });
 });
+
+test('arquivos soltos na raiz da pasta de features formam um conjunto só', async (t) => {
+  await t.test('importam uns aos outros', () => {
+    assert.deepEqual(lint('src/app/features/entities.ts', './entity-config'), []);
+    assert.deepEqual(lint('src/app/features/finance.ts', '@app/features/charges'), []);
+  });
+  await t.test('mas não entram no interior de uma feature em pasta', () => {
+    assert.match(lint('src/app/features/finance.ts', './invoices/ui/table').join(), /arquivos internos de outra/);
+    assert.deepEqual(lint('src/app/features/finance.ts', './invoices/public-api'), []);
+  });
+  await t.test('e core/ continua sem depender deles', () => {
+    assert.match(lint('src/app/core/x.ts', '../features/charges').join(), /não pode depender de features/);
+  });
+});

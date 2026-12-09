@@ -67,6 +67,19 @@ test('agent-task: quem executa o agente não escreve no GitHub, quem escreve nã
   assert.doesNotMatch(publish, /ANTHROPIC_API_KEY|npm (?:ci|install|run)|npx /);
 });
 
+test('agent-task: o patch sai fora do sandbox sem usar a config do Git que o agente podia alterar', { skip: !agentTask }, () => {
+  const agent = job(agentTask.text, 'agent');
+  // fsmonitor, filtro clean e diff externo plantados em .git/config ou .gitattributes rodariam aqui, fora do sandbox.
+  assert.match(agent, /cp -a \.git "\$RUNNER_TEMP\/git"[\s\S]*claude --print/, 'cópia do .git antes do agente');
+  const exported = runBlocks(agent).find((b) => b.includes('agent.patch')) ?? '';
+  assert.match(exported, /export GIT_DIR="\$RUNNER_TEMP\/git" GIT_WORK_TREE="\$PWD" GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=\/dev\/null\n/);
+  const commands = exported.split('\n').map((l) => l.trim()).filter((l) => /^git\b/.test(l));
+  assert.ok(commands.length >= 2);
+  for (const command of commands) assert.match(command, /^git -c core\.fsmonitor=false /);
+  assert.match(exported, /diff --cached --binary --no-ext-diff --no-textconv HEAD/);
+  assert.ok(exported.indexOf('export GIT_DIR') < exported.indexOf('git '), 'o ambiente vem antes do primeiro git');
+});
+
 const assertions = workflows.find((w) => w.file.endsWith('/assertions.yml'));
 test('assertions: a aprovação vale só para o commit em que a label foi aplicada, por outra pessoa', { skip: !assertions }, () => {
   const approved = /ASSERTIONS_APPROVED: >-\n((?: {12}.*\n)+)/.exec(assertions.text)?.[1].replace(/\s+/g, ' ') ?? '';

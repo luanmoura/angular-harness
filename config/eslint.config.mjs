@@ -6,10 +6,12 @@ import angular from 'angular-eslint';
 import { defineConfig } from 'eslint/config';
 import tseslint from 'typescript-eslint';
 import harness, { APP_SYNTAX, SPEC_SYNTAX, UI_SYNTAX } from './eslint/harness-rules.mjs';
+import { untypedFiles } from './eslint/untyped.mjs';
 import { harnessConfig, typedProjects } from './scripts/lib/project.mjs';
 
 const { features } = harnessConfig(import.meta.dirname);
 const projects = typedProjects(import.meta.dirname);
+const untyped = untypedFiles(import.meta.dirname);
 
 export default defineConfig(
   {
@@ -44,6 +46,10 @@ export default defineConfig(
       '@typescript-eslint/no-extraneous-class': ['error', { allowWithDecorator: true }],
       '@typescript-eslint/no-confusing-void-expression': ['error', { ignoreArrowShorthand: true }],
       '@typescript-eslint/restrict-template-expressions': ['error', { allowNumber: true }],
+      // Validators.required e outros estáticos não dependem de this.
+      '@typescript-eslint/unbound-method': ['error', { ignoreStatic: true }],
+      // Material e CDK tipam as opções de open() como classe (MatDialogConfig) e documentam o objeto literal.
+      '@typescript-eslint/no-unsafe-class-instance-assignment': 'off',
       '@typescript-eslint/ban-ts-comment': [
         'error',
         {
@@ -102,6 +108,8 @@ export default defineConfig(
     files: ['**/*.spec.ts'],
     rules: { 'no-restricted-syntax': ['error', ...SPEC_SYNTAX] },
   },
+  // .ts que nenhum tsconfig inclui (Deno do Supabase, script solto): regras sem tipos, em vez de erro de parsing.
+  ...(untyped.length > 0 ? [{ files: untyped, extends: [tseslint.configs.disableTypeChecked] }] : []),
   {
     files: ['{src,libs,projects,apps}/**/*.html'],
     ignores: ['**/src/index.html'],

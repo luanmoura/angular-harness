@@ -45,6 +45,8 @@ Texto em `AGENTS.md` ou nas rules reduz a chance de o agente obedecer a uma inst
 
 O validador aceita só `src/`, `libs/`, `projects/`, `apps/` e `e2e/`, sem arquivos ocultos, e recusa ali dentro os caminhos protegidos, symlinks, executáveis e patches grandes demais para revisão. É uma lista do que pode: um arquivo desconhecido na raiz pode ser executado por alguma ferramenta.
 
+O patch é gerado depois do agente e fora do sandbox, no mesmo runner. O Git dali não lê o `.git/config` que o agente pode ter alterado: usa a cópia do `.git` feita antes dele, sem config global nem do sistema, com `core.fsmonitor` desligado e diff sem driver externo nem `textconv`. Um `.gitattributes` que pede filtro não acha a definição e não executa nada.
+
 ## Riscos aceitos
 - **Windows nativo:** sem sandbox, só hook e CI. Não processe conteúdo não confiável ali (`docs/adoption.md`).
 - **Escrita dentro do projeto:** o sandbox permite, e um script executado pelo agente pode alterar um gate sem passar pelo guard. Quem barra é o `CODEOWNERS` na revisão.

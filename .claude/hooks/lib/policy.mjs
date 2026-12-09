@@ -326,6 +326,18 @@ function startProcessCommand(argv) {
 
 const GH_READS = new Set(['list', 'view', 'status', 'diff', 'checks', 'watch', 'download']);
 
+/** Todo método que `gh api` recebe: -X e --method podem repetir, e -X pode vir colado em outras opções (-iXDELETE). */
+function apiMethods(args) {
+  const methods = [];
+  args.forEach((arg, i) => {
+    const long = /^--method(?:=(.*))?$/.exec(arg);
+    const short = /^-[A-Za-z]*?X(.*)$/.exec(arg);
+    if (long) methods.push((long[1] ?? args[i + 1] ?? '').toUpperCase());
+    else if (short) methods.push((short[1] || args[i + 1] || '').toUpperCase());
+  });
+  return methods;
+}
+
 function inspectGitHub(argv, stdin) {
   const args = [...argv];
   while (args.length && isFlag(args[0])) if (['-R', '--repo'].includes(args.shift())) args.shift();
@@ -335,9 +347,9 @@ function inspectGitHub(argv, stdin) {
     return deny('Exibir o token do GitHub é proibido.');
   }
   if (group === 'api') {
-    const method = /(?:^|\s)(?:-X|--method)[ =]?(\w+)/.exec(args.join(' '))?.[1].toUpperCase();
+    const methods = apiMethods(args);
     const sends = hasShort(args, 'fF', 'XHqt') || hasLong(args, '--field', '--raw-field', '--input');
-    if (method === 'GET' || (!method && !sends && action !== 'graphql')) return null;
+    if (methods.length > 0 ? methods.every((m) => m === 'GET') : !sends && action !== 'graphql') return null;
   } else if (GH_READS.has(action)) return null;
 
   if ([...args, stdin].join('\n').includes('assertions-approved')) return deny('Só uma pessoa aplica a label assertions-approved, depois de ler os specs.');
@@ -521,9 +533,14 @@ function inspectGit(argv, ctx) {
     return deny('Pular hooks do Git (--no-verify / -n) é proibido. Corrija o problema apontado pelo hook.');
   }
   switch (sub) {
-    case 'config':
-      if (rest.some((a) => /^core\.hookspath$/i.test(a)) && !hasGitLong(rest, '--get')) return deny('Alterar core.hooksPath desliga os hooks do Git e é proibido.');
-      return null;
+    case 'config': {
+      const key = rest.findIndex((a) => /^core\.hookspath$/i.test(a));
+      if (key < 0) return null;
+      // Ler é livre: a chave sozinha no fim, ou com --get/get. Qualquer valor depois dela ou ação de escrita é alteração.
+      const writes = hasGitLong(rest, '--unset', '--unset-all', '--add', '--replace-all') || ['set', 'unset'].includes(rest[0]);
+      const reads = hasGitLong(rest, '--get', '--get-all') || rest[0] === 'get' || key === rest.length - 1;
+      return writes || !reads ? deny('Alterar core.hooksPath desliga os hooks do Git e é proibido.') : null;
+    }
     case 'push':
       if (hasGitLong(rest, '--force', '--force-with-lease', '--force-if-includes', '--mirror') || hasShort(rest, 'f', 'o') || paths.some((p) => p.startsWith('+'))) {
         return deny('Force push é proibido. Crie um novo commit ou use git revert.');

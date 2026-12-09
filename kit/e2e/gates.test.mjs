@@ -185,6 +185,16 @@ const TS_PROBES = {
       },
     ),
   ],
+  // Validators.required é estático: não depende de this.
+  [FEATURE + 'probe-ok-validators.ts']: ["import { Validators } from '@angular/forms';\nexport const rules = [Validators.required, Validators.email];\n"],
+  [FEATURE + 'probe-unbound.ts']: [
+    'class Counter {\n  count = 0;\n  increment(): void {\n    this.count++;\n  }\n}\nexport const increment = new Counter().increment;\n',
+    '@typescript-eslint/unbound-method', /scoping of `this`/,
+  ],
+  // Material e CDK tipam as opções de open() como classe (MatSnackBarConfig) e documentam o literal.
+  [FEATURE + 'probe-ok-class-config.ts']: [
+    'class SnackConfig {\n  duration = 0;\n}\nconst open = (config: SnackConfig): number => config.duration;\nexport const opened = open({ duration: 1 });\n',
+  ],
   [FEATURE + 'ui/probe-ok-ui.ts']: [
     component(
       '  readonly status = input<InvoiceStatus>();\n  readonly picked = output();\n  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);\n  focus(): void {\n    this.host.nativeElement.focus();\n  }',
@@ -282,6 +292,20 @@ test('projeto que não nasceu com o kit: o lint não acusa o que não é violaç
     assert.equal(good.status, 0, output(good).slice(-3000));
     const bad = withFiles(dir, { ...files, 'worker/bad.ts': 'export const parse = (value: any): string => String(value);\n' }, () => gate('lint:ts'));
     assert.match(output(bad), /no-explicit-any/);
+    // Quem tem tsconfig continua com as regras que dependem de tipos.
+    const floating = withFiles(dir, { ...files, 'worker/floating.ts': 'const later = async (): Promise<void> => undefined;\nexport const go = (): void => {\n  later();\n};\n' }, () => gate('lint:ts'));
+    assert.match(output(floating), /no-floating-promises/);
+  });
+  await t.test('TS que nenhum tsconfig inclui (Deno do Supabase, script solto) segue as regras sem tipos', () => {
+    const files = {
+      'supabase/functions/hello/index.ts': 'Deno.serve((req: Request) => new Response(req.url));\n',
+      'scripts/seed.ts': 'export const seed = (rows: number): number => rows * 2;\n',
+    };
+    const good = withFiles(dir, files, () => gate('lint:ts'));
+    assert.equal(good.status, 0, output(good).slice(-3000));
+    const bad = withFiles(dir, { ...files, 'scripts/bad.ts': 'export const parse = (value: any): string => String(value);\n' }, () => gate('lint:ts'));
+    assert.match(output(bad), /no-explicit-any/);
+    assert.doesNotMatch(output(bad), /Parsing error/);
   });
   await t.test('features em pages/: a fronteira vale quando o projeto declara a pasta', () => {
     const files = { 'src/app/pages/a/a.ts': 'export const a = 1;\n', 'src/app/pages/b/b.ts': "export { a } from '../a/a';\n" };

@@ -160,6 +160,24 @@ test('budgets que não barram nada viram aviso', async (t) => {
   }
 });
 
+test('tsconfig: opção desligada de propósito não é descrita como ausente', async (t) => {
+  const strict = { strict: true, noUncheckedIndexedAccess: true };
+  const ng = { strictTemplates: true, strictStandalone: true, extendedDiagnostics: { defaultCategory: 'error' } };
+  const tsconfig = (ts, angular = ng) => ({ 'tsconfig.json': { compilerOptions: ts, angularCompilerOptions: angular } });
+  await t.test('desligada', (t) => {
+    const out = project(t, tsconfig({ ...strict, noUncheckedIndexedAccess: false }, { ...ng, strictStandalone: false })).stdout;
+    assert.match(out, /\[WARN\] tsconfig .*noUncheckedIndexedAccess desligado/);
+    assert.match(out, /strictStandalone desligado/);
+    assert.doesNotMatch(out, /\[WARN\] tsconfig .*ausente/);
+  });
+  await t.test('ausente', (t) => {
+    const out = project(t, tsconfig({ strict: true }, { strictTemplates: true, extendedDiagnostics: { defaultCategory: 'error' } })).stdout;
+    assert.match(out, /noUncheckedIndexedAccess ausente/);
+    assert.match(out, /strictStandalone ausente/);
+  });
+  await t.test('ligadas', (t) => assert.match(project(t, tsconfig(strict)).stdout, /\[PASS\] tsconfig/));
+});
+
 test('camadas: avisa quando nenhuma pasta de features declarada existe', async (t) => {
   const page = { 'src/app/pages/home/home.ts': '' };
   await t.test('código em pages/ sem declarar', (t) => assert.match(project(t, page).stdout, /\[WARN\] camadas .*src\/app\/features/));
