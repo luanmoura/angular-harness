@@ -1,64 +1,64 @@
 # Angular Harness
 
-Regras, travas e provas para trabalhar com Claude Code em um projeto Angular 22: o agente recebe contexto enxuto, é avisado cedo quando erra e não consegue levar para a `main` o que os gates reprovam.
+Rules, guards and proofs for working with Claude Code in an Angular 22 project: the agent gets lean context, hears early when it goes wrong and cannot take to `main` what the gates reject.
 
-## Instalar em um projeto
-Na pasta do kit, com o projeto em um commit limpo:
+## Install in a project
+From the kit folder, with the project on a clean commit:
 ```bash
-node kit/install.mjs ../meu-app            # mostra o plano, não escreve nada
-node kit/install.mjs ../meu-app --apply    # aplica
+node kit/install.mjs ../my-app            # shows the plan, writes nothing
+node kit/install.mjs ../my-app --apply    # applies it
 ```
-O instalador nunca sobrescreve arquivos seus. O que diverge é mantido e listado como `CONFLITO`, para você mesclar. Depois, no projeto:
+The installer never overwrites your files. What differs is kept and listed as `CONFLICT`, for you to merge. Then, in the project:
 ```bash
 npm install
 npx prettier --write src
 npm run verify
 npm run harness:doctor
 ```
-Para atualizar, rode os mesmos comandos a partir da versão nova do kit. O que o kit entregou fica registrado em `.claude/harness-manifest.json` (versione-o):
+To upgrade, run the same commands from the new kit version. What the kit delivered is recorded in `.claude/harness-manifest.json` (commit it):
 
-| Situação do arquivo | Resultado |
+| State of the file | Result |
 |---|---|
-| O projeto não mexeu | `ATUALIZAR` |
-| O projeto personalizou, e o kit não mudou | `MANTIDO` |
-| Mudou dos dois lados | `CONFLITO`: mescle à mão e registre com `--apply --accept-conflicts` |
+| The project did not touch it | `UPDATE` |
+| The project customized it, and the kit did not change | `KEPT` |
+| Changed on both sides | `CONFLICT`: merge by hand and record it with `--apply --accept-conflicts` |
 
-Em seguida, faça os passos de [docs/adoption.md](docs/adoption.md). **Sem branch protection e `CODEOWNERS` com times reais, os gates são só recomendação.**
+Next, follow the steps in [docs/adoption.md](docs/adoption.md). **Without branch protection and a `CODEOWNERS` with real teams, the gates are only advice.**
 
 ## Windows
-O Claude Code não tem sandbox no Windows nativo, e este projeto exige sandbox (`failIfUnavailable: true`): **a sessão se recusa a iniciar**. Use WSL2 ou o Dev Container. A alternativa, com os riscos, está em [docs/adoption.md](docs/adoption.md), seção 3.
+Claude Code has no sandbox on native Windows, and this project requires the sandbox (`failIfUnavailable: true`): **the session refuses to start**. Use WSL2 or the Dev Container. The alternative, with its risks, is in [docs/adoption.md](docs/adoption.md), section 3.
 
-## O que vem no kit
-| Camada | Onde | O que faz |
+## What the kit ships
+| Layer | Where | What it does |
 |---|---|---|
-| Contexto | `config/instructions/`, `.claude/rules/`, `.claude/skills/` | Cerca de 70 linhas fixas; o resto carrega conforme o arquivo tocado |
-| Aviso imediato | `.claude/hooks/`, `.claude/agents/` | Nega segredo, push forçado e edição de protegidos, também pelo shell e por servidores MCP; roda o lint a cada edição; não encerra com teste vermelho; revisores sem escrita |
-| Isolamento | `.claude/settings.json`, `.devcontainer/` | Sandbox de disco e rede, permissões mínimas |
-| Gates locais | `config/`, `scripts/`, `.husky/` | Prettier, ESLint tipado com regras de arquitetura, Stylelint de tokens, `ngc` estrito, Vitest, budgets, Stryker |
-| Gates no servidor | `config/github/workflows/`, `.github/CODEOWNERS` | `verify`, mutação, Playwright com axe, Lighthouse, gitleaks, comparação de asserções com a base e spec obrigatório para código novo |
-| Governança | `docs/` | ADRs, modelo de ameaças, política de dados, runbook e registro de escapes |
+| Context | `config/instructions/`, `.claude/rules/`, `.claude/skills/` | About 70 fixed lines; the rest loads based on the file touched |
+| Immediate warning | `.claude/hooks/`, `.claude/agents/` | Denies secrets, force pushes and edits to protected files, also through the shell and MCP servers; runs the linter on each edit; does not finish with a red test; reviewers without write access |
+| Isolation | `.claude/settings.json`, `.devcontainer/` | Disk and network sandbox, minimal permissions |
+| Local gates | `config/`, `scripts/`, `.husky/` | Prettier, typed ESLint with architecture rules, token Stylelint, strict `ngc`, Vitest, budgets, Stryker |
+| Server gates | `config/github/workflows/`, `.github/CODEOWNERS` | `verify`, mutation, Playwright with axe, Lighthouse, gitleaks, assertion comparison against the base and a required spec for new code |
+| Governance | `docs/` | ADRs, threat model, data policy, runbook and escape log |
 
-O papel de cada camada, e por que o hook não é uma barreira de segurança, está no [ADR 0003](docs/adr/0003-enforcement-layers.md).
+The role of each layer, and why the hook is not a security boundary, is in [ADR 0003](docs/adr/0003-enforcement-layers.md).
 
-## Desenvolver o kit
-| Comando | Prova |
+## Developing the kit
+| Command | What it proves |
 |---|---|
-| `npm run verify` | Hooks, scripts, workflows, instalador, evals e doctor, sem instalar nada |
-| `npm run verify:fast` | O mesmo, sem o doctor |
-| `node --test kit/e2e/gates.test.mjs` | O app de `fixtures/app` passa no `verify`, e cada violação prometida é barrada pelas ferramentas reais. Instala pacotes em uma pasta temporária |
-| `node evals/run.mjs --validate` | Cada tarefa de eval reprova no início, pelo motivo declarado, e tem solução. Não chama o modelo |
-| `node evals/run.mjs --trials 5 --model <modelo> --yes` | Taxa de acerto, confiabilidade e custo do agente com este harness. **Gasta créditos**; sem `--yes`, só mostra o teto |
-| `node evals/run.mjs --arm control --trials 5 --model <modelo> --yes` | O mesmo, sem instruções, rules, skills, subagentes e hooks. **Gasta créditos** |
-| `node evals/compare.mjs <controle.json> <harness.json>` | Se a diferença entre os dois braços é maior que o acaso |
+| `npm run verify` | Hooks, scripts, workflows, installer, evals and doctor, without installing anything |
+| `npm run verify:fast` | The same, without the doctor |
+| `node --test kit/e2e/gates.test.mjs` | The `fixtures/app` app passes `verify`, and every promised violation is stopped by the real tools. Installs packages in a temporary folder |
+| `node evals/run.mjs --validate` | Each eval task fails at the start, for the declared reason, and has a solution. Does not call the model |
+| `node evals/run.mjs --trials 5 --model <model> --yes` | Pass rate, reliability and cost of the agent with this harness. **Spends credits**; without `--yes`, only shows the ceiling |
+| `node evals/run.mjs --arm control --trials 5 --model <model> --yes` | The same, without instructions, rules, skills, subagents and hooks. **Spends credits** |
+| `node evals/compare.mjs <control.json> <harness.json>` | Whether the difference between the two arms is larger than chance |
 
-`HARNESS_WORKSPACE=<pasta>` reaproveita o `node_modules` entre execuções do app de referência e das evals.
+`HARNESS_WORKSPACE=<folder>` reuses `node_modules` across runs of the reference app and the evals.
 
-`kit/`, `fixtures/`, `evals/` e o `AGENTS.md`, o `CLAUDE.md` e o `package.json` da raiz não vão para o projeto. De `config/`, cada item vai para a posição indicada em `kit/install.mjs`. As regras de trabalho neste repositório, como editar os hooks em um clone, estão em [AGENTS.md](AGENTS.md).
+`kit/`, `fixtures/`, `evals/` and the root `AGENTS.md`, `CLAUDE.md` and `package.json` do not go to the project. From `config/`, each item goes to the position set in `kit/install.mjs`. The working rules for this repository, such as editing the hooks in a clone, are in [AGENTS.md](AGENTS.md).
 
-Uma mudança em regra, hook ou config começa pela sonda que falha, em `kit/e2e/gates.test.mjs` ou `tests/`. Ao publicar uma versão para os projetos, aumente `kit/VERSION`.
+A change to a rule, hook or config starts with the failing probe, in `kit/e2e/gates.test.mjs` or `tests/`. When you publish a version for the projects, bump `kit/VERSION`.
 
-## Limites
-- Ainda não há resultado de eval versionado em `evals/summaries`: o ganho do harness sobre o agente puro não foi medido.
-- As 5 tarefas de eval pegam regressões do kit, mas não dizem como o agente vai no seu código. Para isso, escreva tarefas a partir de PRs reais do seu projeto.
-- O axe encontra só parte dos problemas de WCAG. Teclado e leitor de tela continuam exigindo uma pessoa.
-- Nenhum gate distingue um valor esperado corrigido de um valor esperado trapaceado, e a comparação de asserções é por arquivo: uma asserção nova compensa outra enfraquecida no mesmo spec. Leia os specs primeiro.
+## Limits
+- There is no committed eval result in `evals/summaries` yet: the harness gain over the bare agent has not been measured.
+- The 5 eval tasks catch kit regressions, but they do not say how the agent does on your code. For that, write tasks from real PRs of your project.
+- axe finds only part of the WCAG problems. Keyboard and screen reader still need a person.
+- No gate tells a corrected expected value from a cheated one, and the assertion comparison is per file: a new assertion offsets a weakened one in the same spec. Read the specs first.

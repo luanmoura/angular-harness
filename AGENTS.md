@@ -1,33 +1,34 @@
 # AGENTS.md
 
-Este repositório é o kit, não um app Angular. Ele instala regras, hooks, configs e CI em apps Angular 22. As instruções que os apps recebem estão em `config/instructions/`.
+This repository is the kit, not an Angular app. It installs rules, hooks, configs and CI into Angular 22 apps. The instructions the apps receive are in `config/instructions/`.
 
-## Comandos
-- Verificação rápida (hooks, scripts, instalador e evals): `npm run verify:fast`
-- Verificação completa, obrigatória antes de encerrar: `npm run verify` (a rápida mais o doctor)
-- Uma suíte só: `node --test tests/hooks/guard-shell.test.mjs`
-- Ferramentas reais contra o app de referência: `node --test kit/e2e/gates.test.mjs` e `node evals/run.mjs --validate`. **Instalam pacotes npm: só com aprovação.**
-- `node evals/run.mjs --yes` **gasta créditos**: só com aprovação.
+## Commands
+- Quick check (hooks, scripts, installer and evals): `npm run verify:fast`
+- Full check, required before finishing: `npm run verify` (the quick one plus the doctor)
+- A single suite: `node --test tests/hooks/guard-shell.test.mjs`
+- Real tools against the reference app: `node --test kit/e2e/gates.test.mjs` and `node evals/run.mjs --validate`. **They install npm packages: only with approval.**
+- `node evals/run.mjs --yes` **spends credits**: only with approval.
 
-## O que vai para os projetos
-| Aqui | No projeto |
+## What goes to the projects
+| Here | In the project |
 |---|---|
-| `.claude/`, `.mcp.json`, `.github/`, `.husky/`, `.devcontainer/`, `docs/`, `e2e/`, `scripts/`, `tests/` | Mesma posição, menos `.github/workflows/` e `docs/harness-log.md` |
-| `config/` | A posição de cada item está em `TEMPLATES`, em `kit/install.mjs` |
-| `AGENTS.md`, `CLAUDE.md`, `package.json`, `README.md`, `kit/`, `fixtures/`, `evals/` | Não vão |
+| `.claude/`, `.mcp.json`, `.github/`, `.husky/`, `.devcontainer/`, `docs/`, `e2e/`, `scripts/`, `tests/` | Same position, except `.github/workflows/` and `docs/harness-log.md` |
+| `config/` | The position of each item is in `TEMPLATES`, in `kit/install.mjs` |
+| `AGENTS.md`, `CLAUDE.md`, `package.json`, `README.md`, `kit/`, `fixtures/`, `evals/` | Do not go |
 
-- Escreva o que é distribuído do ponto de vista do app: `docs/` e `.claude/` não citam `kit/` como se existisse lá, e os comandos são os de `config/package.scripts.json`.
-- As suítes de `tests/` também rodam dentro dos projetos. O que depende de `kit/`, `config/` ou `fixtures/` fica em `kit/tests/`.
+- Write what is distributed from the app's point of view: `docs/` and `.claude/` do not cite `kit/` as if it existed there, and the commands are the ones in `config/package.scripts.json`.
+- The `tests/` suites also run inside the projects. What depends on `kit/`, `config/` or `fixtures/` goes in `kit/tests/`.
+- Everything in the kit is written in English.
 
-## Restrições
-- **Os hooks deste repositório valem para a sua sessão.** Uma edição pela metade em `.claude/hooks/` faz o guard falhar fechado e bloqueia tudo, inclusive o conserto. Trabalhe em um clone na pasta temporária, teste lá e traga o commit pronto com `git fetch` e `git merge --ff-only`.
-- **Só módulos nativos do Node** em hooks, scripts, instalador e suítes. A raiz não tem dependências npm.
-- **O instalador nunca sobrescreve o que é do projeto.** Mudança em `kit/install.mjs` exige teste em `kit/tests/upgrade.test.mjs`.
-- **Windows, Linux e macOS:** teste caminhos com `\` e `/`, e `.mjs` sem depender de shell.
+## Constraints
+- **This repository's hooks apply to your session.** A half-done edit in `.claude/hooks/` makes the guard fail closed and blocks everything, including the fix. Work in a clone in the temp folder, test there and bring the finished commit over with `git fetch` and `git merge --ff-only`.
+- **Only native Node modules** in hooks, scripts, installer and suites. The root has no npm dependencies.
+- **The installer never overwrites what belongs to the project.** A change to `kit/install.mjs` requires a test in `kit/tests/upgrade.test.mjs`.
+- **Windows, Linux and macOS:** test paths with `\` and `/`, and `.mjs` without relying on a shell.
 
-## Fluxo
-- Toda mudança em regra, hook, script ou config começa pelo teste vermelho que prova o furo. Inclua também o caso legítimo que precisa continuar passando: bloqueio falso faz as pessoas desligarem a trava.
-- Furo encontrado vira uma linha em `docs/harness-log.md`, com o teste que prova a trava.
-- Mudou um risco ou o limite de um controle: atualize `docs/threat-model.md`. Decisão durável: ADR em `docs/adr/`.
-- Mudou algo que vai para os projetos: aumente `kit/VERSION` (SemVer).
-- Não enfraqueça teste nem trava para a verificação passar. Se um hook negar uma ação, explique ao humano o que precisa e por quê.
+## Flow
+- Every change to a rule, hook, script or config starts with the red test that proves the gap. Also include the legitimate case that must keep passing: false blocks make people turn the guard off.
+- A gap found becomes a line in `docs/harness-log.md`, with the test that proves the guard.
+- Changed a risk or the limit of a control: update `docs/threat-model.md`. Durable decision: an ADR in `docs/adr/`.
+- Changed something that goes to the projects: bump `kit/VERSION` (SemVer).
+- Do not weaken a test or a guard to make the check pass. If a hook denies an action, explain to the human what is needed and why.
