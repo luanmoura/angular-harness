@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-test('o filtro sobrevive a recarregar a página e ao botão voltar', async ({ page }) => {
+test('the filter survives a page reload and the back button', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByRole('rowheader')).toHaveCount(3);
 

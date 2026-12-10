@@ -19,7 +19,7 @@ const FILTER_LABELS: Record<InvoiceStatus, string> = {
 export class InvoiceList {
   private readonly router = inject(Router);
 
-  /** Query params: a URL é a dona do filtro e da seleção (ADR 0002). */
+  /** Query params: the URL owns the filter and the selection (ADR 0002). */
   readonly status = input(undefined, { transform: toInvoiceStatus });
   readonly selected = input<string>();
 

@@ -9,7 +9,7 @@ const dto: InvoiceDto = {
 };
 
 describe('toInvoice', () => {
-  it('traduz o DTO para o domínio, com data em UTC', () => {
+  it('maps the DTO to the domain, with a UTC date', () => {
     expect(toInvoice(dto)).toEqual({
       id: '7',
       customer: 'Padaria Sol',
@@ -19,7 +19,7 @@ describe('toInvoice', () => {
     });
   });
 
-  it('rejeita status que o domínio não conhece', () => {
+  it('rejects a status the domain does not know', () => {
     expect(() => toInvoice({ ...dto, status: 'LOST' })).toThrow(
       'Status de fatura desconhecido: LOST',
     );
