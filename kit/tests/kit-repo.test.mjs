@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { cpSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { REPO_ROOT, runHook, runNode, tempProject, writeFiles } from '../../tests/helpers.mjs';
+import { REPO_ROOT, notWorktree, runHook, runNode, tempProject, writeFiles } from '../../tests/helpers.mjs';
 
 const INSTRUCTIONS = 'config/instructions/';
 const read = (file, dir = REPO_ROOT) => readFileSync(join(dir, file), 'utf8');
@@ -13,7 +13,7 @@ const append = (file, text) => (dir) => writeFileSync(join(dir, file), read(file
 function doctor(t, mutate = () => {}) {
   const dir = tempProject(t);
   for (const item of ['.claude', '.mcp.json', 'AGENTS.md', 'CLAUDE.md', 'package.json', 'docs', 'scripts', 'tests', '.github', '.devcontainer', '.husky', '.gitignore', 'config', 'kit', 'evals']) {
-    cpSync(join(REPO_ROOT, item), join(dir, item), { recursive: true });
+    cpSync(join(REPO_ROOT, item), join(dir, item), { recursive: true, filter: notWorktree });
   }
   rmSync(join(dir, '.claude/settings.local.json'), { force: true });
   mutate(dir);

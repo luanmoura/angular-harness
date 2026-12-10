@@ -78,3 +78,6 @@ export function gitProject(t, files) {
   git(dir, 'commit', '-qm', 'base');
   return dir;
 }
+
+/** cpSync filter: leaves out the other checkouts Claude Code keeps in .claude/worktrees/. */
+export const notWorktree = (src) => !/[\\/]\.claude[\\/]worktrees([\\/]|$)/.test(src);

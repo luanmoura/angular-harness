@@ -175,13 +175,16 @@ function budget(label, files, indexes) {
   record(heavy ? 'WARN' : 'PASS', 'budget', label + ': ' + lines + ' lines (~' + tokens + ' tokens with indexes).', heavy ? 'Move details to rules with paths: or to skills.' : '');
 }
 
+/** Claude Code keeps other checkouts of the repository in .claude/worktrees/: their documents belong to another branch. */
+const isWorktree = (path) => path.startsWith('.claude/worktrees/');
+
 /**
  * Paths and scripts cited to the agent must exist: a broken instruction turns into hallucination.
  * The project's own documents (an old plan, meeting notes) may cite what was deleted: only a warning.
  */
 function checkReferences() {
   const own = ['AGENTS.md', 'CLAUDE.md'];
-  const docs = [...own, ...(KIT ? APP_INSTRUCTIONS : []), ...walkFiles(ROOT, 'docs'), ...walkFiles(ROOT, '.claude')].filter((f) => f.endsWith('.md') && has(f));
+  const docs = [...own, ...(KIT ? APP_INSTRUCTIONS : []), ...walkFiles(ROOT, 'docs'), ...walkFiles(ROOT, '.claude')].filter((f) => f.endsWith('.md') && has(f) && !isWorktree(f));
   const delivered = (has('.claude/harness-manifest.json') && strictJson('.claude/harness-manifest.json').data?.files) || {};
   const guides = (doc) => KIT || own.includes(doc) || doc.startsWith('.claude/') || doc in delivered;
   const broken = new Set();

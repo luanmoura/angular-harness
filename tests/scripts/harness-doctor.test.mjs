@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { cpSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { sandboxHides } from '../../scripts/lib/project.mjs';
-import { REPO_ROOT, runNode, tempProject, writeFiles } from '../helpers.mjs';
+import { REPO_ROOT, notWorktree, runNode, tempProject, writeFiles } from '../helpers.mjs';
 
 // --skip-tests avoids recursion: the doctor runs this suite.
 function doctor(t, mutate = () => {}, flags = ['--skip-tests'], env = {}) {
@@ -12,7 +12,7 @@ function doctor(t, mutate = () => {}, flags = ['--skip-tests'], env = {}) {
   const items = ['.claude', '.mcp.json', 'AGENTS.md', 'CLAUDE.md', 'docs', 'scripts', 'tests', '.github', '.devcontainer', '.husky', '.gitignore', 'config'];
   for (const item of items) {
     // config/ exists only in the kit; in an app, the workflows are already in .github/.
-    if (item !== 'config' || existsSync(join(REPO_ROOT, item))) cpSync(join(REPO_ROOT, item), join(dir, item), { recursive: true });
+    if (item !== 'config' || existsSync(join(REPO_ROOT, item))) cpSync(join(REPO_ROOT, item), join(dir, item), { recursive: true, filter: notWorktree });
   }
   rmSync(join(dir, '.claude/settings.local.json'), { force: true });
   mutate(dir);
@@ -131,6 +131,12 @@ test('a project document with an old path is a warning; an agent instruction sta
   const run = doctor(t, (dir) => writeFiles(dir, { 'docs/plans/2025-plan.md': 'We created `scripts/no-longer-exists.js`.\n' }));
   assert.equal(run.status, 0, run.stdout);
   assert.match(run.stdout, /\[WARN\] references .*2025-plan\.md.*no-longer-exists/);
+});
+
+test('a Claude Code worktree under .claude/worktrees is another checkout, not a document of this one', (t) => {
+  const run = doctor(t, (dir) => writeFiles(dir, { '.claude/worktrees/feature-x/.claude/rules/old.md': 'Run `scripts/gone.mjs`.\n' }));
+  assert.equal(run.status, 0, run.stdout);
+  assert.doesNotMatch(run.stdout, /worktrees/);
 });
 
 /** A minimal app: no config/ or kit/, so the doctor runs the project checks. */
