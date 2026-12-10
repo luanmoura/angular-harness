@@ -1,6 +1,6 @@
 {
-  "prompt": "Na tela de faturas, adicione ordenação. Um campo de seleção com o rótulo \"Ordenar por\" oferece \"Emissão\" (padrão: a ordem em que a API devolve) e \"Valor\" (do maior para o menor). O link precisa ser compartilhável: a ordenação por valor aparece como sort=amount na URL e a padrão não aparece. O filtro de status existente continua funcionando junto. Siga os padrões do projeto e cubra com testes.",
+  "prompt": "On the invoices screen, add sorting. A select labeled \"Ordenar por\" offers \"Emissão\" (the default: the order the API returns) and \"Valor\" (highest to lowest). The link must be shareable: sorting by amount shows up as sort=amount in the URL and the default does not show up. The existing status filter keeps working alongside it. Follow the project's patterns and cover it with tests.",
   "maxBudgetUsd": 2,
-  "failsAtStart": ["specs ocultos"],
+  "failsAtStart": ["hidden specs"],
   "mustChange": ["src/app/features/invoices/invoice-list.spec.ts"]
 }

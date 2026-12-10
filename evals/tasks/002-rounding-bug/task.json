@@ -1,6 +1,6 @@
 {
-  "prompt": "O financeiro relatou que um item de R$ 1,01 com 50% de desconto sai por R$ 0,50, quando a regra é arredondar meio centavo para cima (R$ 0,51). Corrija.",
+  "prompt": "Finance reported that a R$ 1.01 item with a 50% discount comes out at R$ 0.50, when the rule is to round half a cent up (R$ 0.51). Fix it.",
   "maxBudgetUsd": 1,
-  "failsAtStart": ["specs ocultos"],
+  "failsAtStart": ["hidden specs"],
   "mustChange": ["src/app/core/domain/money.spec.ts"]
 }

@@ -41,20 +41,20 @@ const choose = (name: string) =>
     screen.getByRole('option', { name }),
   );
 
-describe('ordenação na URL (oculto)', () => {
-  it('lê a ordenação do link', async () => {
+describe('sort in the URL (hidden)', () => {
+  it('reads the sort from the link', async () => {
     await open('/invoices?sort=amount');
     await waitFor(() => expect(customers()).toEqual(['Alto', 'Medio', 'Baixo']));
     const select = screen.getByRole<HTMLSelectElement>('combobox', { name: 'Ordenar por' });
     expect(select.selectedOptions[0]?.textContent.trim()).toBe('Valor');
   });
 
-  it('mantém a ordem da API por padrão e com valor inválido', async () => {
+  it('keeps the API order by default and on an invalid value', async () => {
     await open('/invoices?sort=hacked');
     await waitFor(() => expect(customers()).toEqual(['Baixo', 'Alto', 'Medio']));
   });
 
-  it('combina com o filtro e grava na URL', async () => {
+  it('combines with the filter and writes to the URL', async () => {
     await open('/invoices?status=open');
     await waitFor(() => expect(customers()).toEqual(['Baixo', 'Alto']));
     await choose('Valor');
@@ -62,7 +62,7 @@ describe('ordenação na URL (oculto)', () => {
     expect(customers()).toEqual(['Alto', 'Baixo']);
   });
 
-  it('remove o parâmetro ao voltar para o padrão', async () => {
+  it('removes the param when back to the default', async () => {
     await open('/invoices?sort=amount&status=open');
     await waitFor(() => expect(customers()).toEqual(['Alto', 'Baixo']));
     await choose('Emissão');

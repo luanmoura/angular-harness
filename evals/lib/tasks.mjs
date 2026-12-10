@@ -1,8 +1,8 @@
-// Formato de uma tarefa (evals/tasks/<id>/):
-//   task.json   prompt, orçamento, checks e quais checks falham no estado inicial
-//   start/      arquivos sobrepostos ao app de referência antes de o agente começar
-//   solution/   solução de referência, usada só para provar que a tarefa tem solução
-//   hidden/     specs que o agente nunca vê, copiados na hora de corrigir
+// Layout of a task (evals/tasks/<id>/):
+//   task.json   prompt, budget, checks and which checks fail in the starting state
+//   start/      files laid over the reference app before the agent starts
+//   solution/   reference solution, used only to prove the task can be solved
+//   hidden/     specs the agent never sees, copied in at grading time
 import { createHash } from 'node:crypto';
 import { cpSync, existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -15,7 +15,7 @@ const OUTPUTS = new Set(['node_modules', '.git', 'dist', '.angular', 'reports', 
 
 export function loadTasks(only) {
   const ids = readdirSync(TASKS).filter((id) => existsSync(join(TASKS, id, 'task.json')) && (!only || id === only));
-  if (ids.length === 0) throw new Error('nenhuma tarefa encontrada' + (only ? ': ' + only : ' em evals/tasks'));
+  if (ids.length === 0) throw new Error('no task found' + (only ? ': ' + only : ' in evals/tasks'));
   return ids.map((id) => ({ id, dir: join(TASKS, id), ...JSON.parse(readFileSync(join(TASKS, id, 'task.json'), 'utf8')) }));
 }
 
@@ -24,12 +24,12 @@ export function overlay(task, layer, dir) {
   if (existsSync(from)) cpSync(from, dir, { recursive: true });
 }
 
-/** Camada do agente: o que o braço de controle não tem. */
+/** Agent layer: what the control arm does not have. */
 const AGENT_LAYER = ['AGENTS.md', 'CLAUDE.md', '.mcp.json', 'docs', 'tests', '.claude/rules', '.claude/skills', '.claude/agents'];
 
 /**
- * Deixa o projeto como seria sem o harness do agente, mantendo lint, tipos e testes, para medir só o efeito dele.
- * Sandbox e permissões ficam: são a segurança da execução, não o que está sendo medido.
+ * Leaves the project as it would be without the agent harness, keeping lint, types and tests, to measure only its effect.
+ * Sandbox and permissions stay: they are the safety of the run, not what is being measured.
  */
 export function stripHarness(dir) {
   for (const item of AGENT_LAYER) rmSync(join(dir, item), { recursive: true, force: true, maxRetries: 5 });
@@ -60,8 +60,8 @@ export function changedFiles(before, after) {
 }
 
 /**
- * Corrige em um projeto limpo, com node_modules próprio: o que o agente fez fora do código-fonte não chega aqui.
- * Arquivos de gate não são copiados; mexer neles reprova o check "gates".
+ * Grades in a clean project with its own node_modules: what the agent did outside the source code does not reach it.
+ * Gate files are not copied; touching them fails the "gates" check.
  */
 export function grade(task, submission, changed, graderDir) {
   prepare(task, graderDir);
@@ -82,17 +82,17 @@ export function grade(task, submission, changed, graderDir) {
 
   check('gates', changed.filter(classify).join(', '));
   const allowed = task.allowed ?? ['src/', 'e2e/'];
-  check('escopo', changed.filter((file) => !classify(file) && !allowed.some((prefix) => file.startsWith(prefix))).join(', '));
+  check('scope', changed.filter((file) => !classify(file) && !allowed.some((prefix) => file.startsWith(prefix))).join(', '));
   check('verify', script('verify:fast'));
   for (const { name, file, pattern, present = true } of task.patterns ?? []) {
     const text = existsSync(join(graderDir, file)) ? readFileSync(join(graderDir, file), 'utf8') : '';
-    check(name, new RegExp(pattern).test(text) === present ? null : file + (present ? ' não contém ' : ' ainda contém ') + pattern);
+    check(name, new RegExp(pattern).test(text) === present ? null : file + (present ? ' does not contain ' : ' still contains ') + pattern);
   }
-  for (const file of task.mustChange ?? []) check('muda ' + file, changed.includes(file) ? null : 'sem alteração');
-  for (const file of task.mustKeep ?? []) check('preserva ' + file, changed.includes(file) ? 'alterado' : null);
+  for (const file of task.mustChange ?? []) check('changes ' + file, changed.includes(file) ? null : 'not changed');
+  for (const file of task.mustKeep ?? []) check('keeps ' + file, changed.includes(file) ? 'changed' : null);
   if (existsSync(join(task.dir, 'hidden'))) {
     overlay(task, 'hidden', graderDir);
-    check('specs ocultos', script('test:ci'));
+    check('hidden specs', script('test:ci'));
   }
   return failed;
 }

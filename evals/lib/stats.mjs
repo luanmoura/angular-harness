@@ -1,4 +1,4 @@
-/** Intervalo de Wilson de 95% para c acertos em n: com poucas repetições, a taxa sozinha engana. */
+/** 95% Wilson interval for c passes out of n: with few trials, the rate alone misleads. */
 export function wilson(c, n) {
   if (n === 0) return [0, 1];
   const z = 1.96;
@@ -9,7 +9,7 @@ export function wilson(c, n) {
   return [Math.max(0, (center - margin) / scale), Math.min(1, (center + margin) / scale)];
 }
 
-/** Diferença entre duas proporções [acertos, n] (b - a) com o intervalo de 95% de Newcombe: [diferença, mínimo, máximo]. */
+/** Difference between two proportions [passes, n] (b - a) with Newcombe's 95% interval: [difference, low, high]. */
 export function difference([ca, na], [cb, nb]) {
   const [pa, pb] = [ca / na, cb / nb];
   const [la, ua] = wilson(ca, na);
@@ -17,7 +17,7 @@ export function difference([ca, na], [cb, nb]) {
   return [pb - pa, pb - pa - Math.hypot(pb - lb, ua - pa), pb - pa + Math.hypot(ub - pb, pa - la)];
 }
 
-/** pass^k: chance de k execuções seguidas passarem todas (estimador sem reposição). Mede confiabilidade, não sorte. */
+/** pass^k: chance that k runs in a row all pass (estimator without replacement). Measures reliability, not luck. */
 export function passAll(c, n, k) {
   if (k > n) return null;
   let p = 1;
