@@ -21,7 +21,7 @@ const invoices: Invoice[] = [
 ];
 
 describe('InvoiceTable', () => {
-  it('mostra cada fatura com data em UTC, status, valor e o total', async () => {
+  it('shows each invoice with a UTC date, status, amount and the total', async () => {
     await render(InvoiceTable, { inputs: { invoices } });
 
     const row = screen.getByRole('row', { name: /Padaria Sol/ });
@@ -31,13 +31,13 @@ describe('InvoiceTable', () => {
     expect(screen.getByRole('table', { name: /Total:\s*R\$ 125,50/ }).tagName).toBe('TABLE');
   });
 
-  it('mostra estado vazio', async () => {
+  it('shows the empty state', async () => {
     await render(InvoiceTable, { inputs: { invoices: [] } });
 
     expect(screen.getByRole('cell').textContent).toBe('Nenhuma fatura encontrada.');
   });
 
-  it('seleciona uma fatura usando só o teclado', async () => {
+  it('selects an invoice using only the keyboard', async () => {
     const selected: string[] = [];
     await render(InvoiceTable, {
       inputs: { invoices, selectedId: '1' },

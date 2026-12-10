@@ -3,7 +3,7 @@ import { render, screen } from '@testing-library/angular';
 import { App } from './app';
 
 describe('App', () => {
-  it('oferece a navegação principal para as faturas', async () => {
+  it('offers the main navigation to the invoices', async () => {
     await render(App, { providers: [provideRouter([])] });
 
     const nav = screen.getByRole('navigation', { name: 'Principal' });

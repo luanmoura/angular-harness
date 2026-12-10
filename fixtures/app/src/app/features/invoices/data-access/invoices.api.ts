@@ -5,7 +5,7 @@ import { InvoiceDto, toInvoice } from './invoices.adapter';
 
 @Service()
 export class InvoicesApi {
-  /** Chame em contexto de injeção (inicializador de campo). */
+  /** Call in an injection context (field initializer). */
   list() {
     return httpResource<Invoice[]>(() => 'api/invoices.json', {
       defaultValue: [],
