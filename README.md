@@ -67,9 +67,9 @@ Pull the new kit version and run the same two commands. What the kit delivered i
 
 | File state | Result |
 |---|---|
-| Untouched by the project | `ATUALIZAR` (updated) |
-| Customized by the project, unchanged in the kit | `MANTIDO` (kept) |
-| Changed on both sides | `CONFLITO`: merge by hand, then record it with `--apply --accept-conflicts` |
+| Untouched by the project | `UPDATE` |
+| Customized by the project, unchanged in the kit | `KEPT` |
+| Changed on both sides | `CONFLICT`: merge by hand, then record it with `--apply --accept-conflicts` |
 
 Installer exit codes: `0` ok, `2` ok with conflicts to resolve, `1` error.
 
@@ -91,7 +91,7 @@ If you are a coding agent asked to set this up, follow this order and stop at th
 1. **Identify the role of this checkout.** This repository is the *kit*, not an Angular app. To work **on the kit**, read [AGENTS.md](AGENTS.md) first: it has the commands, constraints and workflow. To **install** it into an app, keep going.
 2. **Confirm the target** is the root of an Angular workspace with a clean `git status`.
 3. **Dry run** `node kit/install.mjs <app>` and show the plan to the human before `--apply`.
-4. **Apply**, then in the app run `npm install` and `npm run verify`. Report every `CONFLITO` line; never resolve one by overwriting the project's version.
+4. **Apply**, then in the app run `npm install` and `npm run verify`. Report every `CONFLICT` line; never resolve one by overwriting the project's version.
 5. **Hand off** the steps that need a person ([docs/adoption.md](docs/adoption.md)): branch protection, `CODEOWNERS`, sandbox and the data-policy owner. Never turn off a guardrail to make a check pass.
 
 Inside an installed app, the agent's instructions are the app's `AGENTS.md` and `CLAUDE.md` (from [config/instructions/](config/instructions/)), and `/harness-init` diagnoses the installation.

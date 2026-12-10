@@ -67,9 +67,9 @@ Baixe a versão nova do kit e rode os mesmos dois comandos. O que o kit entregou
 
 | Situação do arquivo | Resultado |
 |---|---|
-| O projeto não mexeu | `ATUALIZAR` |
-| O projeto personalizou, e o kit não mudou | `MANTIDO` |
-| Mudou dos dois lados | `CONFLITO`: mescle à mão e registre com `--apply --accept-conflicts` |
+| O projeto não mexeu | `UPDATE` |
+| O projeto personalizou, e o kit não mudou | `KEPT` |
+| Mudou dos dois lados | `CONFLICT`: mescle à mão e registre com `--apply --accept-conflicts` |
 
 Códigos de saída do instalador: `0` ok, `2` ok com conflitos a resolver, `1` erro.
 
@@ -91,7 +91,7 @@ Se você é um agente de código encarregado de instalar o kit, siga esta ordem 
 1. **Identifique o papel deste checkout.** Este repositório é o *kit*, não um app Angular. Para trabalhar **no kit**, leia antes o [AGENTS.md](AGENTS.md): lá estão os comandos, as restrições e o fluxo. Para **instalar** em um app, continue.
 2. **Confirme o alvo:** a raiz de um workspace Angular com `git status` limpo.
 3. **Simule** com `node kit/install.mjs <app>` e mostre o plano ao humano antes do `--apply`.
-4. **Aplique** e, no app, rode `npm install` e `npm run verify`. Relate cada linha `CONFLITO`; nunca resolva sobrescrevendo a versão do projeto.
+4. **Aplique** e, no app, rode `npm install` e `npm run verify`. Relate cada linha `CONFLICT`; nunca resolva sobrescrevendo a versão do projeto.
 5. **Entregue** os passos que dependem de uma pessoa ([docs/adoption.md](docs/adoption.md)): branch protection, `CODEOWNERS`, sandbox e dono da política de dados. Nunca desligue uma trava para uma verificação passar.
 
 No app instalado, as instruções do agente são o `AGENTS.md` e o `CLAUDE.md` do app (vindos de [config/instructions/](config/instructions/)), e `/harness-init` diagnostica a instalação.
