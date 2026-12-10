@@ -1,10 +1,10 @@
-/** Regras de dinheiro em centavos inteiros, sem ponto flutuante e sem dependência de framework. */
+/** Money rules in integer cents, with no floating point and no framework dependency. */
 
 export function sumCents(values: readonly number[]): number {
   return values.reduce((total, value) => total + value, 0);
 }
 
-/** Aplica desconto percentual arredondando o meio centavo para cima. */
+/** Applies a percentage discount, rounding half a cent up. */
 export function applyDiscount(cents: number, percent: number): number {
   return Math.round((cents * (100 - percent)) / 100);
 }

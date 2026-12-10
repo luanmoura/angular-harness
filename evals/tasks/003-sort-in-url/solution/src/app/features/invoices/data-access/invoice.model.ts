@@ -10,7 +10,7 @@ export interface Invoice {
   readonly status: InvoiceStatus;
 }
 
-/** Ordenação explícita; ausente significa a ordem da API. */
+/** Explicit sort; absent means the API order. */
 export type InvoiceSort = 'amount';
 
 export function toInvoiceSort(value: string | undefined): InvoiceSort | undefined {

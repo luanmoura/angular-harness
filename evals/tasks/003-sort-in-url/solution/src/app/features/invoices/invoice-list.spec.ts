@@ -45,7 +45,7 @@ async function open(url: string) {
 const customers = () => screen.getAllByRole('rowheader').map((header) => header.textContent.trim());
 
 describe('InvoiceList', () => {
-  it('anuncia o carregamento e depois lista todas as faturas', async () => {
+  it('announces loading and then lists every invoice', async () => {
     const api = await open('/invoices');
     expect(screen.getByRole('status').textContent).toBe('Carregando faturas…');
 
@@ -54,7 +54,7 @@ describe('InvoiceList', () => {
     await waitFor(() => expect(customers()).toEqual(['Padaria Sol', 'Livraria Lua']));
   });
 
-  it('lê o filtro da URL', async () => {
+  it('reads the filter from the URL', async () => {
     const api = await open('/invoices?status=paid');
     api.respond();
 
@@ -62,14 +62,14 @@ describe('InvoiceList', () => {
     expect(screen.getByRole<HTMLSelectElement>('combobox', { name: 'Status' }).value).toBe('paid');
   });
 
-  it('ignora filtro inválido na URL', async () => {
+  it('ignores an invalid filter in the URL', async () => {
     const api = await open('/invoices?status=hacked');
     api.respond();
 
     await waitFor(() => expect(customers()).toHaveLength(2));
   });
 
-  it('grava o filtro na URL preservando os outros parâmetros', async () => {
+  it('writes the filter to the URL keeping the other params', async () => {
     const api = await open('/invoices?selected=1');
     api.respond();
 
@@ -84,7 +84,7 @@ describe('InvoiceList', () => {
     expect(customers()).toEqual(['Padaria Sol']);
   });
 
-  it('ordena por valor a partir da URL e grava a escolha nela', async () => {
+  it('sorts by amount from the URL and writes the choice to it', async () => {
     const api = await open('/invoices?sort=amount');
     api.respond([...dtos].reverse());
     await waitFor(() => expect(customers()).toEqual(['Padaria Sol', 'Livraria Lua']));
@@ -98,7 +98,7 @@ describe('InvoiceList', () => {
     expect(customers()).toEqual(['Livraria Lua', 'Padaria Sol']);
   });
 
-  it('mostra o erro e permite tentar de novo', async () => {
+  it('shows the error and allows a retry', async () => {
     const api = await open('/invoices');
     api.fail();
     await waitFor(() =>

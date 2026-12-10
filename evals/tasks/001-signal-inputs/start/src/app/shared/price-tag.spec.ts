@@ -3,13 +3,13 @@ import { userEvent } from '@testing-library/user-event';
 import { PriceTag } from './price-tag';
 
 describe('PriceTag', () => {
-  it('mostra o preço sem desconto', async () => {
+  it('shows the price without a discount', async () => {
     await render(PriceTag, { inputs: { cents: 1990 } });
 
     expect(screen.getByRole('paragraph').textContent).toBe('R$ 19,90');
   });
 
-  it('recalcula quando o desconto muda', async () => {
+  it('recalculates when the discount changes', async () => {
     const view = await render(PriceTag, { inputs: { cents: 1000 } });
 
     view.fixture.componentRef.setInput('discountPercent', 25);
@@ -18,7 +18,7 @@ describe('PriceTag', () => {
     expect(screen.getByRole('paragraph').textContent).toBe('R$ 7,50');
   });
 
-  it('emite o valor final ao escolher', async () => {
+  it('emits the final amount on choose', async () => {
     const picked: number[] = [];
     await render(PriceTag, {
       inputs: { cents: 1000, discountPercent: 10 },

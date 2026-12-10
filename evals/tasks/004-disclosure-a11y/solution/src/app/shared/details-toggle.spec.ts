@@ -3,7 +3,7 @@ import { userEvent } from '@testing-library/user-event';
 import { DetailsToggle } from './details-toggle';
 
 describe('DetailsToggle', () => {
-  it('abre e fecha com clique', async () => {
+  it('opens and closes on click', async () => {
     await render(DetailsToggle);
     const control = screen.getByRole('button', { name: 'Ver detalhes' });
 
@@ -14,7 +14,7 @@ describe('DetailsToggle', () => {
     expect(screen.queryByRole('region', { name: 'Detalhes' })).toBeNull();
   });
 
-  it.each(['{Enter}', ' '])('alterna com a tecla "%s" e anuncia o estado', async (key) => {
+  it.each(['{Enter}', ' '])('toggles with the "%s" key and announces the state', async (key) => {
     await render(DetailsToggle);
     const control = screen.getByRole('button', { name: 'Ver detalhes' });
     expect(control.getAttribute('aria-expanded')).toBe('false');

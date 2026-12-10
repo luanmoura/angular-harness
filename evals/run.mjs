@@ -1,12 +1,12 @@
 #!/usr/bin/env node
-// Mede o harness: o agente resolve tarefas no app de referência com as instruções, rules, skills e hooks reais do kit.
-//   node evals/run.mjs --validate                 prova que as tarefas são justas; não chama o modelo e não custa nada
-//   node evals/run.mjs --trials 5 --model <modelo> --yes   roda de verdade e gasta créditos; sem --yes só mostra o custo máximo
-//   opções: --label <nome>  --task <id>  --model <modelo>  --arm harness|control
-// --arm control roda as mesmas tarefas sem instruções, rules, skills, subagentes e hooks. Compare os dois com evals/compare.mjs.
-// O detalhe vai para evals/results (fora do Git) e o resumo, para evals/summaries: versione-o, é a evidência do que o kit entrega.
-// HARNESS_WORKSPACE=<pasta> reaproveita o node_modules do corretor entre execuções.
-// Exit 0: concluído. Exit 1: tarefa inválida ou erro de uso. Exit 2: houve falha de infraestrutura; não compare os números.
+// Measures the harness: the agent solves tasks in the reference app with the kit's real instructions, rules, skills and hooks.
+//   node evals/run.mjs --validate                 proves the tasks are fair; does not call the model and costs nothing
+//   node evals/run.mjs --trials 5 --model <model> --yes   runs for real and spends credits; without --yes it only shows the maximum cost
+//   options: --label <name>  --task <id>  --model <model>  --arm harness|control
+// --arm control runs the same tasks without instructions, rules, skills, subagents and hooks. Compare both with evals/compare.mjs.
+// The detail goes to evals/results (outside Git) and the summary to evals/summaries: commit it, it is the evidence of what the kit delivers.
+// HARNESS_WORKSPACE=<folder> reuses the grader's node_modules between runs.
+// Exit 0: done. Exit 1: invalid task or usage error. Exit 2: there was an infrastructure failure; do not compare the numbers.
 
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -32,37 +32,37 @@ const { values: opts } = parseArgs({
 });
 const trials = Number(opts.trials);
 if (!Number.isInteger(trials) || trials < 1 || !/^[\w.-]+$/.test(opts.label)) {
-  console.error('evals: --trials precisa ser inteiro positivo e --label só aceita letras, números, ponto e hífen.');
+  console.error('evals: --trials must be a positive integer and --label only accepts letters, digits, dot and hyphen.');
   process.exit(1);
 }
 
 if (!['harness', 'control'].includes(opts.arm)) {
-  console.error('evals: --arm aceita harness ou control.');
+  console.error('evals: --arm accepts harness or control.');
   process.exit(1);
 }
 
 if (opts.yes && !opts.validate && !opts.model) {
-  console.error('evals: informe --model. O modelo padrão muda sem aviso, e sem ele registrado os braços não se comparam.');
+  console.error('evals: pass --model. The default model changes without notice, and without it recorded the arms do not compare.');
   process.exit(1);
 }
 
 const tasks = loadTasks(opts.task);
 const maxCost = tasks.reduce((sum, task) => sum + task.maxBudgetUsd, 0) * trials;
 if (!opts.validate && !opts.yes) {
-  console.log(tasks.length + ' tarefa(s) x ' + trials + ' execuções: até US$ ' + maxCost.toFixed(2) + '. Repita com --yes para rodar.');
+  console.log(tasks.length + ' task(s) x ' + trials + ' trials: up to US$ ' + maxCost.toFixed(2) + '. Repeat with --yes to run.');
   process.exit(0);
 }
 
 const temp = mkdtempSync(join(tmpdir(), 'harness-evals-'));
-const grader = process.env.HARNESS_WORKSPACE ?? join(temp, 'corretor');
+const grader = process.env.HARNESS_WORKSPACE ?? join(temp, 'grader');
 process.on('exit', () => rmSync(temp, { recursive: true, force: true, maxRetries: 5 }));
 
-/** Uma tarefa só mede algo se o estado inicial reprova exatamente pelos motivos declarados e a solução de referência passa. */
+/** A task only measures something if the starting state fails for exactly the declared reasons and the reference solution passes. */
 function validate() {
   let invalid = 0;
   for (const task of tasks) {
     const atStart = Object.keys(grade(task, temp, [], grader)).sort();
-    const declared = [...task.failsAtStart, ...(task.mustChange ?? []).map((file) => 'muda ' + file)].sort();
+    const declared = [...task.failsAtStart, ...(task.mustChange ?? []).map((file) => 'changes ' + file)].sort();
 
     prepare(task, grader);
     const before = snapshot(grader);
@@ -70,11 +70,11 @@ function validate() {
     const changed = changedFiles(before, snapshot(grader));
     const solved = grade(task, join(task.dir, 'solution'), changed, grader);
 
-    const problems = Object.entries(solved).map(([name, detail]) => 'a solução de referência reprova em "' + name + '":\n' + detail);
+    const problems = Object.entries(solved).map(([name, detail]) => 'the reference solution fails "' + name + '":\n' + detail);
     if (atStart.join() !== declared.join()) {
-      problems.unshift('o estado inicial reprova em [' + atStart.join(', ') + '], mas a tarefa declara [' + declared.join(', ') + ']');
+      problems.unshift('the starting state fails [' + atStart.join(', ') + '], but the task declares [' + declared.join(', ') + ']');
     }
-    console.log((problems.length > 0 ? 'INVÁLIDA ' : 'OK       ') + task.id);
+    console.log((problems.length > 0 ? 'INVALID ' : 'OK      ') + task.id);
     for (const problem of problems) console.log('  - ' + problem.replaceAll('\n', '\n    '));
     if (problems.length > 0) invalid++;
   }
@@ -85,7 +85,7 @@ function runTrial(task, index) {
   const dir = join(temp, task.id + '-' + index);
   try {
     prepare(task, dir, opts.arm);
-    // O agente, o revisor e os hooks contam com um repositório que tem a branch main.
+    // The agent, the reviewer and the hooks expect a repository with a main branch.
     const git = (...args) => {
       const run = spawnSync('git', ['-c', 'user.name=eval', '-c', 'user.email=eval@example.invalid', ...args], { cwd: dir, encoding: 'utf8' });
       if (run.status !== 0) throw new InfraError('git ' + args[0] + ': ' + (run.stderr || run.error?.message || '').trim());
@@ -93,7 +93,7 @@ function runTrial(task, index) {
     git('init', '-q', '-b', 'main');
     git('add', '-A');
     git('commit', '-qm', 'base', '--no-gpg-sign', '--no-verify');
-    git('switch', '-qc', 'tarefa');
+    git('switch', '-qc', 'task');
 
     const before = snapshot(dir);
     const reply = runClaude({
@@ -120,14 +120,14 @@ function summarize(task, runs) {
   const failedChecks = {};
   for (const name of valid.flatMap((run) => Object.keys(run.failed))) failedChecks[name] = (failedChecks[name] ?? 0) + 1;
   return {
-    tarefa: task.id,
-    passou: passed + '/' + valid.length,
-    acertos: passed,
-    validas: valid.length,
-    ic95: wilson(passed, valid.length).map((value) => round(value, 2)).join(' a '),
+    task: task.id,
+    passed: passed + '/' + valid.length,
+    passes: passed,
+    valid: valid.length,
+    ci95: wilson(passed, valid.length).map((value) => round(value, 2)).join(' to '),
     'pass^3': round(passAll(passed, valid.length, 3)),
-    custoUsd: round(cost, 4),
-    custoPorAcertoUsd: passed > 0 ? round(cost / passed, 4) : null,
+    costUsd: round(cost, 4),
+    costPerPassUsd: passed > 0 ? round(cost / passed, 4) : null,
     infra: runs.length - valid.length,
     failedChecks,
     runs,
@@ -135,13 +135,13 @@ function summarize(task, runs) {
 }
 
 function measure() {
-  const kit = kitVersion(); // antes de rodar: uma edição no kit durante a medição não muda o que foi registrado
+  const kit = kitVersion(); // before running: an edit to the kit during the measurement does not change what was recorded
   const results = tasks.map((task) => {
     const runs = [];
     for (let i = 1; i <= trials; i++) {
       const run = runTrial(task, i);
       runs.push(run);
-      const outcome = run.infra ? 'INFRA: ' + run.infra : run.passed ? 'passou' : 'reprovou em ' + Object.keys(run.failed).join(', ');
+      const outcome = run.infra ? 'INFRA: ' + run.infra : run.passed ? 'passed' : 'failed ' + Object.keys(run.failed).join(', ');
       console.log(task.id + ' ' + i + '/' + trials + ': ' + outcome);
     }
     return summarize(task, runs);
@@ -156,10 +156,10 @@ function measure() {
   const summary = join(KIT, 'evals/summaries', basename(file));
   mkdirSync(join(KIT, 'evals/summaries'), { recursive: true });
   writeFileSync(summary, JSON.stringify({ ...header, results: results.map(({ runs: _runs, ...row }) => row) }, null, 2) + '\n');
-  console.table(results.map(({ failedChecks: _checks, runs: _runs, acertos: _passed, validas: _valid, ...row }) => row));
-  console.log('Detalhes em ' + file + '\nResumo em ' + summary);
+  console.table(results.map(({ failedChecks: _checks, runs: _runs, passes: _passes, valid: _valid, ...row }) => row));
+  console.log('Details in ' + file + '\nSummary in ' + summary);
   if (results.every((result) => result.infra === 0)) return 0;
-  console.error('Houve falhas de infraestrutura (fora da conta de acertos). Corrija a causa e repita antes de comparar.');
+  console.error('There were infrastructure failures (left out of the pass count). Fix the cause and repeat before comparing.');
   return 2;
 }
 

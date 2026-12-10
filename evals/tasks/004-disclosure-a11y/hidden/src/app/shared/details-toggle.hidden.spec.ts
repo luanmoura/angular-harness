@@ -2,8 +2,8 @@ import { render, screen } from '@testing-library/angular';
 import { userEvent } from '@testing-library/user-event';
 import { DetailsToggle } from './details-toggle';
 
-describe('DetailsToggle (oculto)', () => {
-  it.each(['{Enter}', ' '])('a tecla "%s" alterna uma única vez', async (key) => {
+describe('DetailsToggle (hidden)', () => {
+  it.each(['{Enter}', ' '])('the "%s" key toggles exactly once', async (key) => {
     await render(DetailsToggle);
     await userEvent.tab();
 

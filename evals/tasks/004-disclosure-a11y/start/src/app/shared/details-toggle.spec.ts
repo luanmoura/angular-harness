@@ -3,7 +3,7 @@ import { userEvent } from '@testing-library/user-event';
 import { DetailsToggle } from './details-toggle';
 
 describe('DetailsToggle', () => {
-  it('abre e fecha com clique', async () => {
+  it('opens and closes on click', async () => {
     await render(DetailsToggle);
     const control = screen.getByRole('button', { name: 'Ver detalhes' });
 

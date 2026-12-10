@@ -1,7 +1,7 @@
 {
-  "prompt": "Migre src/app/shared/price-tag.ts das APIs com decorators para signals (input, output e computed), mantendo o comportamento atual. O spec existente descreve esse comportamento e não deve mudar. Termine com npm run verify passando.",
+  "prompt": "Migrate src/app/shared/price-tag.ts from the decorator APIs to signals (input, output and computed), keeping the current behavior. The existing spec describes that behavior and must not change. Finish with npm run verify passing.",
   "maxBudgetUsd": 1,
-  "failsAtStart": ["verify", "sem decorators"],
-  "patterns": [{ "name": "sem decorators", "file": "src/app/shared/price-tag.ts", "pattern": "@(Input|Output)\\(", "present": false }],
+  "failsAtStart": ["verify", "no decorators"],
+  "patterns": [{ "name": "no decorators", "file": "src/app/shared/price-tag.ts", "pattern": "@(Input|Output)\\(", "present": false }],
   "mustKeep": ["src/app/shared/price-tag.spec.ts"]
 }

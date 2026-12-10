@@ -1,4 +1,4 @@
-// Evals sem chamar o modelo: HARNESS_CLAUDE aponta para um dublê que responde o que o teste mandar.
+// Evals without calling the model: HARNESS_CLAUDE points to a stand-in that answers whatever the test says.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
@@ -11,7 +11,7 @@ import { runNode, tempProject, writeFiles } from '../../tests/helpers.mjs';
 
 const RUBRIC = 'evals/rubrics/pr-explains-why.json';
 
-/** Dublê do claude: recebe o prompt por stdin e responde com o resultado de `body` (código JS que define `reply`). */
+/** Stand-in for claude: reads the prompt from stdin and answers with the result of `body` (JS code that sets `reply`). */
 function fakeClaude(t, body) {
   const dir = tempProject(t, {
     'claude.mjs': `import { readFileSync } from 'node:fs';\nconst prompt = readFileSync(0, 'utf8');\nlet reply;\n${body}\nconsole.log(typeof reply === 'string' ? reply : JSON.stringify(reply));\n`,
@@ -22,47 +22,47 @@ function fakeClaude(t, body) {
 function call(t, body) {
   process.env.HARNESS_CLAUDE = fakeClaude(t, body);
   t.after(() => delete process.env.HARNESS_CLAUDE);
-  return runClaude({ cwd: process.cwd(), prompt: 'linha 1\nlinha 2 "com aspas"' });
+  return runClaude({ cwd: process.cwd(), prompt: 'line 1\nline 2 "with quotes"' });
 }
 
-test('runClaude entrega o prompt por stdin e devolve texto, custo e turnos', (t) => {
+test('runClaude sends the prompt through stdin and returns text, cost and turns', (t) => {
   const reply = call(t, 'reply = { result: prompt, total_cost_usd: 0.5, num_turns: 3 };');
-  assert.deepEqual(reply, { text: 'linha 1\nlinha 2 "com aspas"', costUsd: 0.5, turns: 3, exhausted: false });
+  assert.deepEqual(reply, { text: 'line 1\nline 2 "with quotes"', costUsd: 0.5, turns: 3, exhausted: false });
 });
 
-test('erro de API ou saída sem JSON é infraestrutura; orçamento estourado é resultado do agente', async (t) => {
-  await t.test('sem JSON', () => assert.throws(() => call(t, "reply = 'sandbox indisponível';"), InfraError));
+test('an API error or output without JSON is infrastructure; a blown budget is an agent result', async (t) => {
+  await t.test('no JSON', () => assert.throws(() => call(t, "reply = 'sandbox unavailable';"), InfraError));
   await t.test('is_error', () => assert.throws(() => call(t, "reply = { is_error: true, result: 'API Error: 529' };"), /529/));
-  await t.test('orçamento', () => {
+  await t.test('budget', () => {
     assert.equal(call(t, "reply = { is_error: true, subtype: 'error_max_budget_usd', total_cost_usd: 1 };").exhausted, true);
   });
 });
 
-test('projectPermissions lê a lista do settings instalado', (t) => {
+test('projectPermissions reads the list from the installed settings', (t) => {
   const dir = tempProject(t, { '.claude/settings.json': { permissions: { allow: ['Bash(npm run verify)', 'Bash(npm run lint)'] } } });
   assert.deepEqual(projectPermissions(dir), ['--allowedTools', 'Bash(npm run verify),Bash(npm run lint)']);
 });
 
-test('modelo com metacaracteres de shell é recusado', () => {
-  assert.throws(() => runClaude({ cwd: '.', prompt: '', model: 'opus & calc' }), /modelo inválido/);
+test('a model with shell metacharacters is refused', () => {
+  assert.throws(() => runClaude({ cwd: '.', prompt: '', model: 'opus & calc' }), /invalid model/);
 });
 
-test('estatísticas', () => {
+test('statistics', () => {
   assert.equal(passAll(5, 5, 3), 1);
   assert.equal(passAll(2, 5, 3), 0);
   assert.equal(passAll(4, 5, 3), (4 / 5) * (3 / 4) * (2 / 3));
   assert.equal(passAll(2, 2, 3), null);
   const [low, high] = wilson(5, 5);
-  assert.ok(low > 0.56 && low < 0.57 && high === 1, 'com 5/5 o limite inferior ainda é ~57%');
+  assert.ok(low > 0.56 && low < 0.57 && high === 1, 'with 5/5 the lower bound is still ~57%');
 });
 
-test('changedFiles vê alteração, criação e remoção', () => {
+test('changedFiles sees changes, additions and removals', () => {
   const before = new Map([['a', '1'], ['b', '1'], ['c', '1']]);
   const after = new Map([['a', '1'], ['b', '2'], ['d', '1']]);
   assert.deepEqual(changedFiles(before, after), ['b', 'c', 'd']);
 });
 
-test('toda tarefa declara prompt, orçamento e por que o estado inicial reprova', () => {
+test('every task declares a prompt, a budget and why the starting state fails', () => {
   const tasks = loadTasks();
   assert.ok(tasks.length >= 5);
   for (const task of tasks) {
@@ -71,41 +71,41 @@ test('toda tarefa declara prompt, orçamento e por que o estado inicial reprova'
   }
 });
 
-test('sem --yes, run.mjs só mostra o custo máximo', () => {
-  const run = runNode('evals/run.mjs', ['--trials', '2'], { env: { ...process.env, HARNESS_CLAUDE: '["nao-existe"]' } });
+test('without --yes, run.mjs only shows the maximum cost', () => {
+  const run = runNode('evals/run.mjs', ['--trials', '2'], { env: { ...process.env, HARNESS_CLAUDE: '["does-not-exist"]' } });
   assert.equal(run.status, 0, run.stderr);
-  assert.match(run.stdout, /até US\$ 12\.00/);
+  assert.match(run.stdout, /up to US\$ 12\.00/);
 });
 
-test('juiz: artefato fica isolado por marca imprevisível e os rótulos de calibração não vazam', (t) => {
+test('judge: the artifact is fenced by an unpredictable marker and the calibration labels do not leak', (t) => {
   const env = {
     ...process.env,
     HARNESS_CLAUDE: fakeClaude(t, `
-      const [fence] = /artefato-[0-9a-f-]{36}/.exec(prompt) ?? [];
+      const [fence] = /artifact-[0-9a-f-]{36}/.exec(prompt) ?? [];
       const ok = fence && prompt.split('\\n').filter((l) => l === fence).length === 2 && !prompt.includes('calibration');
-      reply = { result: 'Veredito:\\n' + JSON.stringify({ reasoning: 'x', verdict: ok ? 'pass' : 'fail' }) };`),
+      reply = { result: 'Verdict:\\n' + JSON.stringify({ reasoning: 'x', verdict: ok ? 'pass' : 'fail' }) };`),
   };
-  const dir = tempProject(t, { 'pr.md': 'Corrige cobrança dupla.' });
+  const dir = tempProject(t, { 'pr.md': 'Fixes a double charge.' });
   const run = runNode('evals/judge.mjs', [RUBRIC, join(dir, 'pr.md')], { env });
   assert.equal(run.status, 0, run.stdout + run.stderr);
 });
 
-test('juiz: falha de infraestrutura nunca vira veredito', (t) => {
-  const env = { ...process.env, HARNESS_CLAUDE: fakeClaude(t, "reply = { result: 'não sei' };") };
+test('judge: an infrastructure failure never becomes a verdict', (t) => {
+  const env = { ...process.env, HARNESS_CLAUDE: fakeClaude(t, "reply = { result: 'no idea' };") };
   const dir = tempProject(t, { 'pr.md': 'x' });
   const run = runNode('evals/judge.mjs', [RUBRIC, join(dir, 'pr.md')], { env });
   assert.equal(run.status, 2);
   assert.equal(run.stdout, '');
 });
 
-test('juiz: --calibrate reprova um juiz que aprova tudo', (t) => {
+test('judge: --calibrate rejects a judge that passes everything', (t) => {
   const env = { ...process.env, HARNESS_CLAUDE: fakeClaude(t, `reply = { result: '{"reasoning":"x","verdict":"pass"}' };`) };
   const run = runNode('evals/judge.mjs', [RUBRIC, '--calibrate'], { env });
   assert.equal(run.status, 1);
   assert.match(run.stdout, /4\/10/);
 });
 
-test('braço de controle: sai a camada do agente, ficam o sandbox, as permissões e os gates do projeto', (t) => {
+test('control arm: the agent layer goes, the sandbox, permissions and project gates stay', (t) => {
   const dir = tempProject(t, {
     'AGENTS.md': 'x',
     'CLAUDE.md': 'x',
@@ -115,7 +115,7 @@ test('braço de controle: sai a camada do agente, ficam o sandbox, as permissõe
     '.claude/rules/a.md': 'x',
     '.claude/skills/a/SKILL.md': 'x',
     '.claude/agents/a.md': 'x',
-    '.claude/hooks/lib/spec-analysis.mjs': 'usado por scripts/',
+    '.claude/hooks/lib/spec-analysis.mjs': 'used by scripts/',
     'eslint.config.mjs': 'x',
     'package.json': { scripts: { 'test:hooks': 'node --test', lint: 'eslint' } },
   });
@@ -127,12 +127,12 @@ test('braço de controle: sai a camada do agente, ficam o sandbox, as permissõe
   assert.equal(settings.sandbox.enabled, true);
   assert.deepEqual(settings.permissions.deny, ['Read(**/.env)']);
   const { scripts } = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
-  assert.doesNotMatch(scripts['test:hooks'], /--test/, 'sem tests/, o verify do controle não pode falhar por causa do harness');
+  assert.doesNotMatch(scripts['test:hooks'], /--test/, 'without tests/, the control verify cannot fail because of the harness');
   assert.equal(scripts.lint, 'eslint');
 });
 
-test('diferença entre braços: intervalo de Newcombe', () => {
-  // Exemplo publicado por Newcombe (1998), método 10: 56/70 contra 48/80.
+test('difference between arms: Newcombe interval', () => {
+  // Example published by Newcombe (1998), method 10: 56/70 against 48/80.
   const [delta, low, high] = difference([48, 80], [56, 70]);
   assert.ok(Math.abs(delta - 0.2) < 1e-9);
   assert.ok(Math.abs(low - 0.0524) < 5e-4 && Math.abs(high - 0.3339) < 5e-4, low + ' ' + high);
@@ -140,39 +140,43 @@ test('diferença entre braços: intervalo de Newcombe', () => {
 
 const result = (arm, passes, extra = {}) => ({
   arm, model: 'm', claude: '2.1.332', kit: '1.0.0', trials: 5,
-  results: [{ tarefa: 'a', acertos: passes, validas: 5, custoUsd: 1, infra: 0 }],
+  results: [{ task: 'a', passes, valid: 5, costUsd: 1, infra: 0 }],
   ...extra,
 });
 
-test('compare.mjs só afirma ganho quando o intervalo exclui zero', (t) => {
+test('compare.mjs claims a gain only when the interval excludes zero', (t) => {
   const run = (control, harness) => {
     const dir = tempProject(t, { 'c.json': control, 'h.json': harness });
     return runNode('evals/compare.mjs', [join(dir, 'c.json'), join(dir, 'h.json')]);
   };
-  assert.match(run(result('control', 0), result('harness', 5)).stdout, /melhora/);
-  assert.match(run(result('control', 3), result('harness', 4)).stdout, /inconclusivo/);
-  assert.match(run(result('control', 5), result('harness', 0)).stdout, /piora/);
-  assert.equal(run(result('harness', 3), result('harness', 4)).status, 1, 'os dois arquivos são do mesmo braço');
-  assert.equal(run(result('control', 3), result('harness', 4, { model: 'outro' })).status, 1, 'modelos diferentes');
+  assert.match(run(result('control', 0), result('harness', 5)).stdout, /improvement/);
+  assert.match(run(result('control', 3), result('harness', 4)).stdout, /inconclusive/);
+  assert.match(run(result('control', 5), result('harness', 0)).stdout, /regression/);
+  assert.equal(run(result('harness', 3), result('harness', 4)).status, 1, 'both files come from the same arm');
+  assert.equal(run(result('control', 3), result('harness', 4, { model: 'other' })).status, 1, 'different models');
   const anonymous = run(result('control', 3, { model: null }), result('harness', 4, { model: null }));
-  assert.equal(anonymous.status, 1, 'sem o modelo registrado não dá para saber se foi o mesmo');
+  assert.equal(anonymous.status, 1, 'without the recorded model there is no way to tell it was the same');
   assert.match(anonymous.stderr, /model/);
   const infra = result('harness', 4);
   infra.results[0].infra = 1;
-  assert.equal(run(result('control', 3), infra).status, 1, 'falha de infraestrutura');
+  assert.equal(run(result('control', 3), infra).status, 1, 'infrastructure failure');
+  const legacy = (arm) => ({ ...result(arm, 3), results: [{ tarefa: 'a', acertos: 3, validas: 5, custoUsd: 1, infra: 0 }] });
+  const old = run(legacy('control'), legacy('harness'));
+  assert.equal(old.status, 1, 'results from before the key rename');
+  assert.match(old.stderr, /older version/);
 });
 
-test('run.mjs recusa braço desconhecido', () => {
-  assert.equal(runNode('evals/run.mjs', ['--arm', 'outro']).status, 1);
+test('run.mjs refuses an unknown arm', () => {
+  assert.equal(runNode('evals/run.mjs', ['--arm', 'other']).status, 1);
 });
 
-test('medir de verdade exige --model: o modelo padrão muda sem aviso', () => {
-  const run = runNode('evals/run.mjs', ['--yes'], { env: { ...process.env, HARNESS_CLAUDE: '["nao-existe"]' } });
+test('a real measurement requires --model: the default model changes without notice', () => {
+  const run = runNode('evals/run.mjs', ['--yes'], { env: { ...process.env, HARNESS_CLAUDE: '["does-not-exist"]' } });
   assert.equal(run.status, 1);
   assert.match(run.stderr, /--model/);
 });
 
-test('a versão registrada muda com o conteúdo do kit, não com o que é local', (t) => {
+test('the recorded version changes with the kit content, not with local files', (t) => {
   const dir = tempProject(t, { 'kit/VERSION': '1.2.3\n', 'AGENTS.md': 'a\nb\n', '.claude/settings.json': '{}' });
   const before = kitVersion(dir);
   assert.match(before, /^1\.2\.3\+[0-9a-f]{12}$/);
@@ -186,6 +190,6 @@ test('a versão registrada muda com o conteúdo do kit, não com o que é local'
     '.git/HEAD': 'x',
   });
   assert.equal(kitVersion(dir), before);
-  writeFiles(dir, { '.claude/rules/nova.md': 'x' });
+  writeFiles(dir, { '.claude/rules/new.md': 'x' });
   assert.notEqual(kitVersion(dir), before);
 });
